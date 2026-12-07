@@ -1,0 +1,370 @@
+using System.Reflection;
+using UnityEngine;
+
+/// <summary>
+/// Replaces the blocky Kenney character with a rounded cartoon hero (green hoodie, jeans, white sneakers) and a
+/// suit-wearing variant for the pursuing agent. The parts are small meshes that share the vertex colour material and
+/// are animated by code: run cycle with knee and elbow bend, jump arc, low backward slide, stumble on game over and
+/// the hit blink. For the player it also drives the jump height (see below). Visual only, except the jump height.
+///
+/// Jump height: RunnerGame moves the player with Lerp(position, target, 12 * dt), which scales the vertical speed
+/// down to about a fifth, so the real jump is far lower than the physics suggest. While airborne this script
+/// integrates the jump itself (apex about 2.4 m, frame-rate independent) and writes the height to the player root.
+/// RunnerGame's private vertical velocity is reset on landing. If that field cannot be found the original jump stays.
+/// </summary>
+public sealed class MashhadHeroCharacter : MonoBehaviour
+{
+    public bool isAgent;
+
+    private const float JumpSpeed = 9.8f;
+    private const float Gravity = 20f;
+    private const float AirDuration = 2f * JumpSpeed / Gravity;
+    private const float LandDuration = 0.2f;
+    private const float BaseScale = 0.9f;
+
+    private static readonly BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
+    private static readonly FieldInfo VerticalVelocityField = typeof(RunnerGame).GetField("verticalVelocity", Flags);
+    private static readonly FieldInfo SlideTimerField = typeof(RunnerGame).GetField("slideTimer", Flags);
+    private static readonly FieldInfo GameOverField = typeof(RunnerGame).GetField("gameOver", Flags);
+    private static readonly FieldInfo InvulnerableField = typeof(RunnerGame).GetField("invulnerableTimer", Flags);
+    private static readonly FieldInfo SpeedField = typeof(RunnerGame).GetField("currentSpeed", Flags);
+
+    private struct Pose
+    {
+        public float tl, tr, kl, kr, sl, sr, el, er, lean, pitch, bob, stretch;
+    }
+
+    private static Pose Blend(Pose a, Pose b, float t)
+    {
+        Pose p;
+        p.tl = Mathf.Lerp(a.tl, b.tl, t);
+        p.tr = Mathf.Lerp(a.tr, b.tr, t);
+        p.kl = Mathf.Lerp(a.kl, b.kl, t);
+        p.kr = Mathf.Lerp(a.kr, b.kr, t);
+        p.sl = Mathf.Lerp(a.sl, b.sl, t);
+        p.sr = Mathf.Lerp(a.sr, b.sr, t);
+        p.el = Mathf.Lerp(a.el, b.el, t);
+        p.er = Mathf.Lerp(a.er, b.er, t);
+        p.lean = Mathf.Lerp(a.lean, b.lean, t);
+        p.pitch = Mathf.Lerp(a.pitch, b.pitch, t);
+        p.bob = Mathf.Lerp(a.bob, b.bob, t);
+        p.stretch = Mathf.Lerp(a.stretch, b.stretch, t);
+        return p;
+    }
+
+    private RunnerGame game;
+    private Transform body;
+    private Transform torso;
+    private Transform neck;
+    private Transform thighL;
+    private Transform thighR;
+    private Transform kneeL;
+    private Transform kneeR;
+    private Transform shoulderL;
+    private Transform shoulderR;
+    private Transform elbowL;
+    private Transform elbowR;
+    private bool built;
+    private bool wasAirborne;
+    private bool jumping;
+    private float jumpHeight;
+    private float jumpVelocity;
+    private float jumpTime;
+    private float airTime;
+    private float landTimer;
+    private float airBlend;
+    private float slideBlend;
+    private float overBlend;
+    private float phase;
+    private float lastX;
+    private float yaw;
+
+    private void Start()
+    {
+        try
+        {
+            BuildHero();
+            built = true;
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning("MashhadHeroCharacter could not build the hero: " + e.Message);
+            if (body != null) Destroy(body.gameObject);
+            built = false;
+        }
+
+        if (built)
+        {
+            CharacterAnimator anim = GetComponentInChildren<CharacterAnimator>(true);
+            if (anim != null) anim.gameObject.SetActive(false);
+        }
+        lastX = transform.position.x;
+    }
+
+    private float ReadFloat(FieldInfo field, float fallback)
+    {
+        if (field == null) return fallback;
+        if (game == null) game = FindObjectOfType<RunnerGame>();
+        if (game == null) return fallback;
+        return (float)field.GetValue(game);
+    }
+
+    private bool ReadBool(FieldInfo field)
+    {
+        if (field == null) return false;
+        if (game == null) game = FindObjectOfType<RunnerGame>();
+        if (game == null) return false;
+        return (bool)field.GetValue(game);
+    }
+
+    private void SimulateJump(float dt)
+    {
+        if (VerticalVelocityField == null) return;
+        Vector3 p = transform.position;
+        if (!jumping)
+        {
+            if (p.y <= 0.01f) return;
+            jumping = true;
+            jumpHeight = p.y;
+            jumpVelocity = JumpSpeed;
+            jumpTime = 0f;
+        }
+
+        if (game == null) game = FindObjectOfType<RunnerGame>();
+        jumpTime += dt;
+        jumpVelocity -= Gravity * dt;
+        if (game != null)
+        {
+            float original = (float)VerticalVelocityField.GetValue(game);
+            if (original <= -13.9f) jumpVelocity = Mathf.Min(jumpVelocity, -14f);
+        }
+
+        jumpHeight += jumpVelocity * dt;
+        if (jumpHeight <= 0f && jumpTime > 0.05f)
+        {
+            jumpHeight = 0f;
+            jumping = false;
+            if (game != null) VerticalVelocityField.SetValue(game, 0f);
+        }
+        transform.position = new Vector3(p.x, jumpHeight, p.z);
+    }
+
+    private void LateUpdate()
+    {
+        float dt = Time.deltaTime;
+        if (!built || dt <= 0f) return;
+
+        bool over = !isAgent && ReadBool(GameOverField);
+        float runScale = Mathf.Clamp(ReadFloat(SpeedField, 11f) / 11f, 0.8f, 1.8f);
+
+        if (!isAgent) SimulateJump(dt);
+        bool airborne = !isAgent && transform.position.y > 0.08f;
+        if (airborne && !wasAirborne) airTime = 0f;
+        if (airborne) airTime += dt;
+        if (!airborne && wasAirborne) landTimer = LandDuration;
+        if (landTimer > 0f) landTimer -= dt;
+        wasAirborne = airborne;
+
+        bool sliding = !isAgent && !airborne && !over && ReadFloat(SlideTimerField, 0f) > 0f;
+        airBlend = Mathf.MoveTowards(airBlend, airborne ? 1f : 0f, dt / 0.08f);
+        slideBlend = Mathf.MoveTowards(slideBlend, sliding ? 1f : 0f, dt / (sliding ? 0.08f : 0.16f));
+        overBlend = Mathf.MoveTowards(overBlend, over ? 1f : 0f, dt / 0.25f);
+
+        if (!isAgent)
+        {
+            bool hidden = ReadFloat(InvulnerableField, 0f) > 0f && Mathf.FloorToInt(Time.time * 14f) % 2 != 0 && !over;
+            if (body.gameObject.activeSelf == hidden) body.gameObject.SetActive(!hidden);
+        }
+
+        phase += dt * 9.5f * runScale * (airborne ? 0.2f : 1f);
+
+        Pose run;
+        float s = Mathf.Sin(phase);
+        run.tl = -s * 55f;
+        run.tr = s * 55f;
+        run.kl = Mathf.Max(0f, Mathf.Sin(phase + 1f)) * 70f;
+        run.kr = Mathf.Max(0f, Mathf.Sin(phase + 1f + Mathf.PI)) * 70f;
+        run.sl = s * 50f;
+        run.sr = -s * 50f;
+        run.el = -75f;
+        run.er = -75f;
+        run.lean = 10f;
+        run.pitch = 0f;
+        run.bob = Mathf.Abs(Mathf.Sin(phase)) * 0.06f;
+        run.stretch = 1f;
+
+        float p = Mathf.Clamp01(airTime / AirDuration);
+        float arc = Mathf.Sin(p * Mathf.PI);
+        float tuck = Mathf.Sin(Mathf.Clamp01(p / 0.9f) * Mathf.PI);
+        float launch = 1f - Mathf.SmoothStep(0f, 1f, p / 0.25f);
+        Pose jump;
+        jump.tl = -80f * tuck;
+        jump.tr = -40f * tuck;
+        jump.kl = 95f * tuck;
+        jump.kr = 60f * tuck;
+        jump.sl = -150f * Mathf.Sin(Mathf.Clamp01(p / 0.8f) * Mathf.PI);
+        jump.sr = jump.sl;
+        jump.el = -20f;
+        jump.er = -20f;
+        jump.lean = 12f + arc * 14f;
+        jump.pitch = arc * 10f;
+        jump.bob = 0f;
+        jump.stretch = 1f + 0.06f * launch - 0.08f * arc;
+
+        Pose slide;
+        slide.tl = -60f;
+        slide.tr = -60f;
+        slide.kl = 25f;
+        slide.kr = 25f;
+        slide.sl = 150f;
+        slide.sr = 150f;
+        slide.el = 0f;
+        slide.er = 0f;
+        slide.lean = 0f;
+        slide.pitch = -72f;
+        slide.bob = 0f;
+        slide.stretch = 0.96f;
+
+        Pose fall;
+        fall.tl = -20f;
+        fall.tr = 10f;
+        fall.kl = 10f;
+        fall.kr = 20f;
+        fall.sl = -110f;
+        fall.sr = -110f;
+        fall.el = -10f;
+        fall.er = -10f;
+        fall.lean = 0f;
+        fall.pitch = 70f;
+        fall.bob = 0f;
+        fall.stretch = 1f;
+
+        Pose pose = Blend(run, jump, airBlend);
+        pose = Blend(pose, slide, slideBlend);
+        pose = Blend(pose, fall, overBlend);
+
+        if (landTimer > 0f)
+        {
+            float l = Mathf.Sin(landTimer / LandDuration * Mathf.PI);
+            pose.pitch += 8f * l;
+            pose.stretch -= 0.12f * l;
+            pose.tl -= 20f * l;
+            pose.tr -= 20f * l;
+            pose.kl += 30f * l;
+            pose.kr += 30f * l;
+        }
+
+        float vx = (transform.position.x - lastX) / dt;
+        lastX = transform.position.x;
+        yaw = Mathf.Lerp(yaw, Mathf.Clamp(vx * 3f, -20f, 20f), Mathf.Clamp01(dt * 10f));
+        float roll = Mathf.Clamp(-yaw * 0.5f, -12f, 12f);
+        float twist = s * 6f * (1f - airBlend) * (1f - slideBlend);
+
+        float stretchXZ = 1f / Mathf.Sqrt(Mathf.Max(0.5f, pose.stretch));
+        body.localRotation = Quaternion.Euler(pose.pitch, yaw, roll);
+        body.localPosition = new Vector3(0f, pose.bob + 0.12f * slideBlend, 0.85f * slideBlend);
+        body.localScale = new Vector3(BaseScale * stretchXZ, BaseScale * pose.stretch, BaseScale * stretchXZ);
+
+        torso.localRotation = Quaternion.Euler(pose.lean, twist, 0f);
+        neck.localRotation = Quaternion.Euler(-pose.lean * 0.6f, -twist, 0f);
+        thighL.localRotation = Quaternion.Euler(pose.tl, 0f, 0f);
+        thighR.localRotation = Quaternion.Euler(pose.tr, 0f, 0f);
+        kneeL.localRotation = Quaternion.Euler(pose.kl, 0f, 0f);
+        kneeR.localRotation = Quaternion.Euler(pose.kr, 0f, 0f);
+        shoulderL.localRotation = Quaternion.Euler(pose.sl, 0f, 0f);
+        shoulderR.localRotation = Quaternion.Euler(pose.sr, 0f, 0f);
+        elbowL.localRotation = Quaternion.Euler(pose.el, 0f, 0f);
+        elbowR.localRotation = Quaternion.Euler(pose.er, 0f, 0f);
+    }
+
+    private static Material Mat(string name, float r, float g, float b)
+    {
+        return MashhadMaterials.Get(name, new Color(r, g, b), 0.02f, 0.3f, 0f);
+    }
+
+    private static Transform Pivot(Transform parent, string name, Vector3 localPosition)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPosition;
+        return go.transform;
+    }
+
+    private static void Blob(Transform parent, string name, Vector3 position, Vector3 radii, Material material)
+    {
+        var batch = new MashhadMeshBatch();
+        batch.Ellipsoid(material, Vector3.zero, radii, 5, 10, false);
+        GameObject go = batch.Build(name, parent, true);
+        go.transform.localPosition = position;
+    }
+
+    private void BuildHero()
+    {
+        string tag = isAgent ? "A" : "P";
+        Material hoodie = isAgent ? Mat("MR_H_Hoodie_A", 0.14f, 0.16f, 0.26f) : Mat("MR_H_Hoodie_P", 0.16f, 0.64f, 0.40f);
+        Material hoodieDark = isAgent ? Mat("MR_H_HoodieDark_A", 0.10f, 0.11f, 0.18f) : Mat("MR_H_HoodieDark_P", 0.10f, 0.50f, 0.30f);
+        Material jeans = isAgent ? Mat("MR_H_Jeans_A", 0.20f, 0.20f, 0.24f) : Mat("MR_H_Jeans_P", 0.22f, 0.42f, 0.80f);
+        Material hair = isAgent ? Mat("MR_H_Hair_A", 0.08f, 0.07f, 0.07f) : Mat("MR_H_Hair_P", 0.46f, 0.26f, 0.13f);
+        Material skin = Mat("MR_H_Skin", 0.96f, 0.74f, 0.58f);
+        Material shoe = isAgent ? Mat("MR_H_Shoe_A", 0.07f, 0.07f, 0.08f) : Mat("MR_H_Shoe_P", 0.97f, 0.97f, 0.97f);
+        Material sole = Mat("MR_H_Sole", 0.85f, 0.25f, 0.22f);
+        Material white = Mat("MR_H_White", 0.98f, 0.98f, 0.96f);
+        Material mark = isAgent ? Mat("MR_H_Mark_A", 0.85f, 0.15f, 0.15f) : Mat("MR_H_Mark_P", 0.10f, 0.55f, 0.35f);
+        Material eye = Mat("MR_H_Eye", 0.10f, 0.08f, 0.08f);
+
+        body = Pivot(transform, "MR_Hero_" + tag, Vector3.zero);
+        Transform hips = Pivot(body, "Hips", new Vector3(0f, 0.9f, 0f));
+        torso = Pivot(hips, "Torso", Vector3.zero);
+
+        Blob(torso, "Chest", new Vector3(0f, 0.34f, 0f), new Vector3(0.27f, 0.36f, 0.17f), hoodie);
+        Blob(torso, "Hood", new Vector3(0f, 0.62f, -0.09f), new Vector3(0.2f, 0.1f, 0.12f), hoodieDark);
+        Blob(torso, "LogoDisc", new Vector3(0f, 0.38f, -0.168f), new Vector3(0.1f, 0.1f, 0.012f), white);
+        Blob(torso, "LogoMark", new Vector3(0f, 0.38f, -0.178f), new Vector3(0.065f, 0.065f, 0.012f), mark);
+        if (isAgent) Blob(torso, "Tie", new Vector3(0f, 0.42f, 0.17f), new Vector3(0.04f, 0.17f, 0.012f), mark);
+
+        neck = Pivot(torso, "Neck", new Vector3(0f, 0.6f, 0f));
+        Blob(neck, "Head", new Vector3(0f, 0.24f, 0f), new Vector3(0.2f, 0.22f, 0.19f), skin);
+        Blob(neck, "Hair", new Vector3(0f, 0.34f, -0.01f), new Vector3(0.21f, 0.13f, 0.2f), hair);
+        Blob(neck, "Fringe", new Vector3(0f, 0.31f, 0.1f), new Vector3(0.15f, 0.07f, 0.1f), hair);
+        Blob(neck, "TuftL", new Vector3(-0.08f, 0.47f, 0f), new Vector3(0.05f, 0.07f, 0.05f), hair);
+        Blob(neck, "TuftR", new Vector3(0.08f, 0.47f, 0f), new Vector3(0.05f, 0.07f, 0.05f), hair);
+        Blob(neck, "EarL", new Vector3(-0.2f, 0.22f, 0f), new Vector3(0.04f, 0.05f, 0.03f), skin);
+        Blob(neck, "EarR", new Vector3(0.2f, 0.22f, 0f), new Vector3(0.04f, 0.05f, 0.03f), skin);
+        Blob(neck, "EyeL", new Vector3(-0.075f, 0.26f, 0.17f), new Vector3(0.025f, 0.035f, 0.02f), eye);
+        Blob(neck, "EyeR", new Vector3(0.075f, 0.26f, 0.17f), new Vector3(0.025f, 0.035f, 0.02f), eye);
+
+        for (int side = -1; side <= 1; side += 2)
+        {
+            string n = side < 0 ? "L" : "R";
+            Transform thigh = Pivot(hips, "Thigh" + n, new Vector3(side * 0.11f, 0f, 0f));
+            Blob(thigh, "ThighMesh", new Vector3(0f, -0.21f, 0f), new Vector3(0.105f, 0.24f, 0.105f), jeans);
+            Transform knee = Pivot(thigh, "Knee" + n, new Vector3(0f, -0.42f, 0f));
+            Blob(knee, "ShinMesh", new Vector3(0f, -0.22f, 0f), new Vector3(0.09f, 0.25f, 0.09f), jeans);
+            Blob(knee, "ShoeMesh", new Vector3(0f, -0.4f, 0.05f), new Vector3(0.095f, 0.075f, 0.17f), shoe);
+            Blob(knee, "SoleMesh", new Vector3(0f, -0.455f, 0.05f), new Vector3(0.1f, 0.03f, 0.18f), sole);
+
+            Transform shoulder = Pivot(torso, "Shoulder" + n, new Vector3(side * 0.3f, 0.52f, 0f));
+            Blob(shoulder, "SleeveUpper", new Vector3(0f, -0.17f, 0f), new Vector3(0.085f, 0.2f, 0.085f), hoodie);
+            Transform elbow = Pivot(shoulder, "Elbow" + n, new Vector3(0f, -0.36f, 0f));
+            Blob(elbow, "SleeveLower", new Vector3(0f, -0.17f, 0f), new Vector3(0.075f, 0.19f, 0.075f), hoodie);
+            Blob(elbow, "Hand", new Vector3(0f, -0.38f, 0f), new Vector3(0.065f, 0.065f, 0.065f), skin);
+
+            if (side < 0)
+            {
+                thighL = thigh;
+                kneeL = knee;
+                shoulderL = shoulder;
+                elbowL = elbow;
+            }
+            else
+            {
+                thighR = thigh;
+                kneeR = knee;
+                shoulderR = shoulder;
+                elbowR = elbow;
+            }
+        }
+
+        body.localScale = Vector3.one * BaseScale;
+    }
+}

@@ -4,8 +4,9 @@ using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Reshapes the BRT corridor at runtime without touching RunnerGame: thins out stations, removes the repeated
-/// buildings, builds varied street segments ahead of the player, puts people in stations and swaps the plain
-/// vehicle and sign boxes for varied models. Visual only.
+/// buildings, builds varied street segments ahead of the player, puts people in stations, swaps the plain
+/// vehicle and sign boxes for varied models, recolours the original road and ground to the bright theme and
+/// attaches the cartoon hero to the player and the pursuing agent. Visual only.
 /// </summary>
 public sealed class MashhadCorridorDirector : MonoBehaviour
 {
@@ -28,6 +29,7 @@ public sealed class MashhadCorridorDirector : MonoBehaviour
     private RunnerGame game;
     private Transform player;
     private float nextScan;
+    private float nextHeroCheck;
     private float lastPlayerZ;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -67,7 +69,11 @@ public sealed class MashhadCorridorDirector : MonoBehaviour
             ClearAll();
         }
 
-        AttachPlayerPose();
+        if (Time.unscaledTime >= nextHeroCheck)
+        {
+            nextHeroCheck = Time.unscaledTime + 1.5f;
+            AttachHeroes();
+        }
 
         float z = player.position.z;
         if (z < lastPlayerZ - 150f) ClearAll();
@@ -77,12 +83,16 @@ public sealed class MashhadCorridorDirector : MonoBehaviour
         ProcessRoots();
     }
 
-    private void AttachPlayerPose()
+    private void AttachHeroes()
     {
-        CharacterAnimator anim = player.GetComponentInChildren<CharacterAnimator>();
-        if (anim != null && anim.GetComponent<MashhadPlayerPose>() == null)
+        CharacterAnimator[] animators = FindObjectsOfType<CharacterAnimator>(true);
+        for (int i = 0; i < animators.Length; i++)
         {
-            anim.gameObject.AddComponent<MashhadPlayerPose>();
+            Transform characterRoot = animators[i].transform.parent;
+            if (characterRoot == null) continue;
+            if (characterRoot.GetComponent<MashhadHeroCharacter>() != null) continue;
+            var hero = characterRoot.gameObject.AddComponent<MashhadHeroCharacter>();
+            hero.isAgent = characterRoot != player;
         }
     }
 
@@ -152,7 +162,7 @@ public sealed class MashhadCorridorDirector : MonoBehaviour
         {
             GameObject root = roots[i];
             string n = root.name;
-            if (n.Length < 8) continue;
+            if (n.Length < 6) continue;
             Transform t = root.transform;
             float z = t.position.z;
             int id = root.GetInstanceID();
@@ -160,6 +170,15 @@ public sealed class MashhadCorridorDirector : MonoBehaviour
             if (n == "MR_Original_Mashhad_City_Building" || n == "Vehicle Window")
             {
                 Destroy(root);
+            }
+            else if (n == "BRT Road" || n == "Ground")
+            {
+                seen.Add(id);
+                if (handled.Add(id))
+                {
+                    Renderer r = root.GetComponent<Renderer>();
+                    if (r != null) r.sharedMaterial.color = n == "Ground" ? MashhadMaterials.RoadGroundColor : MashhadMaterials.AsphaltColor;
+                }
             }
             else if (n == "MR_Original_BRT_Station")
             {

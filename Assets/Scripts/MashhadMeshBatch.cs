@@ -4,6 +4,70 @@ using UnityEngine.Rendering;
 
 public static class MashhadMaterials
 {
+    public static readonly Color AsphaltColor = new Color(0.36f, 0.38f, 0.43f);
+    public static readonly Color RoadGroundColor = new Color(0.35f, 0.37f, 0.42f);
+
+    /// <summary>Bright daytime cartoon palette. Colours registered under these names override what the callers ask for.</summary>
+    private static readonly Dictionary<string, Color> Theme = new Dictionary<string, Color>
+    {
+        { "MR_C_Sand", new Color(0.96f, 0.86f, 0.68f) },
+        { "MR_C_Cream", new Color(0.99f, 0.94f, 0.83f) },
+        { "MR_C_Brick", new Color(0.92f, 0.56f, 0.42f) },
+        { "MR_C_Pink", new Color(0.97f, 0.80f, 0.78f) },
+        { "MR_C_Concrete", new Color(0.78f, 0.83f, 0.90f) },
+        { "MR_C_White", new Color(0.98f, 0.97f, 0.94f) },
+        { "MR_C_Ochre", new Color(0.99f, 0.84f, 0.46f) },
+        { "MR_C_BlueGrey", new Color(0.62f, 0.80f, 0.94f) },
+        { "MR_C_AwnRed", new Color(0.98f, 0.45f, 0.15f) },
+        { "MR_C_AwnTeal", new Color(0.15f, 0.65f, 0.80f) },
+        { "MR_C_AwnMustard", new Color(1f, 0.82f, 0.25f) },
+        { "MR_C_AwnGreen", new Color(0.30f, 0.72f, 0.35f) },
+        { "MR_C_AwnNavy", new Color(0.20f, 0.40f, 0.80f) },
+        { "MR_C_AwnCream", new Color(0.98f, 0.96f, 0.90f) },
+        { "MR_C_SignBlue", new Color(0.18f, 0.45f, 0.85f) },
+        { "MR_C_SignRed", new Color(0.90f, 0.25f, 0.22f) },
+        { "MR_C_SignGreen", new Color(0.15f, 0.60f, 0.42f) },
+        { "MR_C_SignBlack", new Color(0.25f, 0.30f, 0.40f) },
+        { "MR_C_SignOrange", new Color(1f, 0.55f, 0.15f) },
+        { "MR_C_Trim", new Color(0.40f, 0.34f, 0.30f) },
+        { "MR_C_Tile", new Color(0.10f, 0.62f, 0.70f) },
+        { "MR_C_Gold", new Color(1f, 0.80f, 0.30f) },
+        { "MR_C_Glass", new Color(0.30f, 0.52f, 0.72f) },
+        { "MR_C_WindowLit", new Color(0.80f, 0.93f, 1f) },
+        { "MR_C_Paving", new Color(0.84f, 0.78f, 0.70f) },
+        { "MR_C_Curb", new Color(0.98f, 0.82f, 0.25f) },
+        { "MR_C_BusLane", new Color(0.16f, 0.56f, 0.78f) },
+        { "MR_C_Ground", new Color(0.88f, 0.82f, 0.70f) },
+        { "MR_C_Leaf", new Color(0.28f, 0.66f, 0.26f) },
+        { "MR_C_LeafLight", new Color(0.48f, 0.82f, 0.32f) },
+        { "MR_C_Bark", new Color(0.45f, 0.32f, 0.22f) },
+        { "MR_C_Metal", new Color(0.50f, 0.54f, 0.60f) },
+        { "MR_C_Wood", new Color(0.65f, 0.45f, 0.28f) },
+        { "MR_C_Roof", new Color(0.60f, 0.58f, 0.58f) },
+        { "MR_C_Tank", new Color(0.85f, 0.88f, 0.92f) },
+        { "MR_C_Banner", new Color(0.90f, 0.25f, 0.22f) },
+        { "MR_C_BannerAlt", new Color(0.12f, 0.62f, 0.72f) },
+        { "MR_C_Asphalt", AsphaltColor },
+        { "MR_C_RoadGround", RoadGroundColor },
+        { "MR_Car_Paint_0", new Color(0.96f, 0.96f, 0.96f) },
+        { "MR_Car_Paint_1", new Color(0.18f, 0.42f, 0.90f) },
+        { "MR_Car_Paint_2", new Color(0.92f, 0.22f, 0.22f) },
+        { "MR_Car_Paint_3", new Color(0.12f, 0.50f, 0.55f) },
+        { "MR_Car_Paint_4", new Color(0.82f, 0.85f, 0.88f) },
+        { "MR_Car_Paint_5", new Color(0.10f, 0.65f, 0.62f) },
+        { "MR_Car_Paint_6", new Color(1f, 0.60f, 0.15f) },
+        { "MR_Car_Paint_7", new Color(0.35f, 0.72f, 0.35f) },
+        { "MR_Car_Paint_99", new Color(1f, 0.82f, 0.12f) },
+        { "MR_P_Coat_0", new Color(0.20f, 0.45f, 0.80f) },
+        { "MR_P_Coat_1", new Color(0.90f, 0.40f, 0.25f) },
+        { "MR_P_Coat_2", new Color(0.30f, 0.70f, 0.40f) },
+        { "MR_P_Coat_3", new Color(0.65f, 0.45f, 0.80f) },
+        { "MR_P_Coat_4", new Color(0.98f, 0.70f, 0.25f) },
+        { "MR_P_Coat_5", new Color(0.45f, 0.50f, 0.60f) }
+    };
+
+    private static readonly HashSet<string> NoEmission = new HashSet<string> { "MR_C_WindowLit" };
+
     private static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
     private static Shader vertexShader;
     private static Material sharedVertexMaterial;
@@ -41,6 +105,10 @@ public static class MashhadMaterials
     {
         Material existing;
         if (cache.TryGetValue(name, out existing) && existing != null) return existing;
+
+        Color themed;
+        if (Theme.TryGetValue(name, out themed)) color = themed;
+        if (NoEmission.Contains(name)) emission = 0f;
 
         Shader shader = Shader.Find("Standard");
         if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
