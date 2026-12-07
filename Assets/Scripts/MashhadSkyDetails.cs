@@ -3,8 +3,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Horizon shrine in the style of the Imam Reza shrine: a lit golden ribbed dome with two golden minarets beside it,
-/// a golden tiled iwan, turquoise bands and a warm arcade, plus a flock of pigeons circling the dome. If a texture
+/// Horizon shrine in the style of the Imam Reza shrine: a golden ribbed dome with two golden minarets beside it,
+/// a golden tiled iwan, turquoise bands and an arcade, plus a flock of pigeons circling the dome. If a texture
 /// named Resources/MashhadSky/SunsetPanorama (ordinary LDR equirectangular image) exists, it is used as the sky
 /// background on top of the generated gradient. Attaches to the sky built by MashhadSkyEnvironment. Visual only.
 /// </summary>
@@ -16,15 +16,15 @@ public sealed class MashhadSkyDetails : MonoBehaviour
     private const float PanoramaRadius = 440f;
     private const int BirdCount = 16;
 
-    private static readonly Color Haze = new Color(0.93f, 0.64f, 0.44f, 1f);
-    private static readonly Color WallCream = new Color(0.97f, 0.89f, 0.72f, 1f);
+    private static readonly Color Haze = new Color(0.80f, 0.90f, 0.98f, 1f);
+    private static readonly Color WallCream = new Color(1f, 0.95f, 0.82f, 1f);
     private static readonly Color GoldBright = new Color(1f, 0.84f, 0.38f, 1f);
     private static readonly Color GoldMid = new Color(0.92f, 0.68f, 0.24f, 1f);
     private static readonly Color GoldShadow = new Color(0.60f, 0.38f, 0.14f, 1f);
     private static readonly Color TileC = new Color(0.10f, 0.52f, 0.58f, 1f);
     private static readonly Color TileLight = new Color(0.30f, 0.76f, 0.80f, 1f);
-    private static readonly Color Warm = new Color(1f, 0.86f, 0.5f, 1f);
-    private static readonly Color WarmDim = new Color(0.95f, 0.62f, 0.3f, 1f);
+    private static readonly Color Warm = new Color(1f, 0.92f, 0.62f, 1f);
+    private static readonly Color WarmDim = new Color(0.95f, 0.78f, 0.42f, 1f);
     private static readonly Color Recess = new Color(0.36f, 0.22f, 0.18f, 1f);
     private static readonly Color RibColor = new Color(0.62f, 0.4f, 0.16f, 1f);
     private static readonly Color Cream = new Color(0.98f, 0.94f, 0.88f, 1f);
@@ -313,7 +313,7 @@ public sealed class MashhadSkyDetails : MonoBehaviour
     private Mesh BuildShrine()
     {
         var m = new MeshBuilder();
-        Disc(m, 0f, 55f, 170f, 130f, new Color(1f, 0.88f, 0.55f, 0.6f), new Color(1f, 0.88f, 0.55f, 0f), 32);
+        Disc(m, 0f, 55f, 170f, 130f, new Color(1f, 0.95f, 0.7f, 0.25f), new Color(1f, 0.95f, 0.7f, 0f), 32);
 
         Rect(m, -100f, -20f, 100f, 8f, Haze, WallCream);
         Rect(m, -34f, -20f, 34f, 40f, Haze, WallCream);
@@ -357,7 +357,7 @@ public sealed class MashhadSkyDetails : MonoBehaviour
         Dome(m, 0f, 55.8f, 19f, 21f, GoldMid, GoldBright);
         float[] ribs = { -1.2f, -0.8f, -0.4f, 0f, 0.4f, 0.8f, 1.2f };
         for (int i = 0; i < ribs.Length; i++) Meridian(m, 0f, 55.8f, 19f, 21f, ribs[i], RibColor);
-        Disc(m, -6f, 68f, 5f, 8f, new Color(1f, 0.96f, 0.75f, 0.7f), new Color(1f, 0.96f, 0.75f, 0f), 14);
+        Disc(m, -6f, 68f, 5f, 8f, new Color(1f, 0.96f, 0.75f, 0.3f), new Color(1f, 0.96f, 0.75f, 0f), 14);
         Rect(m, -1.8f, 76.8f, 1.8f, 78.4f, GoldShadow, GoldMid);
         Disc(m, 0f, 79.6f, 1.5f, 1.5f, GoldBright, GoldBright, 10);
         Rect(m, -0.3f, 81f, 0.3f, 86f, GoldBright, GoldBright);
