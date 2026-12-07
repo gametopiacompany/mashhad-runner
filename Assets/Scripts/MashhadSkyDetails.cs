@@ -16,8 +16,8 @@ public sealed class MashhadSkyDetails : MonoBehaviour
     private const float PanoramaRadius = 440f;
     private const int BirdCount = 16;
 
-    private static readonly Color Haze = new Color(0.80f, 0.90f, 0.98f, 1f);
-    private static readonly Color WallCream = new Color(1f, 0.95f, 0.82f, 1f);
+    private static readonly Color Haze = new Color(0.60f, 0.80f, 0.96f, 1f);
+    private static readonly Color WallCream = new Color(0.98f, 0.88f, 0.66f, 1f);
     private static readonly Color GoldBright = new Color(1f, 0.84f, 0.38f, 1f);
     private static readonly Color GoldMid = new Color(0.92f, 0.68f, 0.24f, 1f);
     private static readonly Color GoldShadow = new Color(0.60f, 0.38f, 0.14f, 1f);
@@ -313,7 +313,7 @@ public sealed class MashhadSkyDetails : MonoBehaviour
     private Mesh BuildShrine()
     {
         var m = new MeshBuilder();
-        Disc(m, 0f, 55f, 170f, 130f, new Color(1f, 0.95f, 0.7f, 0.25f), new Color(1f, 0.95f, 0.7f, 0f), 32);
+        Disc(m, 0f, 55f, 170f, 130f, new Color(1f, 0.95f, 0.7f, 0.15f), new Color(1f, 0.95f, 0.7f, 0f), 32);
 
         Rect(m, -100f, -20f, 100f, 8f, Haze, WallCream);
         Rect(m, -34f, -20f, 34f, 40f, Haze, WallCream);

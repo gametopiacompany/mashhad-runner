@@ -3,8 +3,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Bright daytime sky for the BRT corridor: blue gradient dome, puffy white clouds, two hazy blue mountain layers and
-/// an imaginary pastel city skyline. Also sets light blue fog, daylight ambient and warm white sun light. The shrine
+/// Bright daytime sky for the BRT corridor: saturated blue gradient dome, a few puffy white clouds, two hazy blue
+/// mountain layers and an imaginary skyline. Also sets blue fog, daylight ambient and warm white sun light. The shrine
 /// itself is built by MashhadSkyDetails. Visual only; follows the camera and stops drifting while the game is paused.
 /// </summary>
 public sealed class MashhadSkyEnvironment : MonoBehaviour
@@ -17,7 +17,7 @@ public sealed class MashhadSkyEnvironment : MonoBehaviour
     private const float NearCityRadius = 285f;
     private const int DomeSegments = 96;
     private const int RidgeSegments = 144;
-    private const int CloudCount = 36;
+    private const int CloudCount = 24;
     private const float CloudSpinDegreesPerSecond = 0.1f;
     private const float MinFarClip = 560f;
     private const float CheckInterval = 0.5f;
@@ -26,13 +26,13 @@ public sealed class MashhadSkyEnvironment : MonoBehaviour
     private const float SunElevation = 0.85f;
 
     private static readonly float[] DomeElevations = { -25f, -3f, 0f, 2f, 5f, 9f, 14f, 20f, 28f, 38f, 52f, 68f, 90f };
-    private static readonly Color Haze = new Color(0.80f, 0.90f, 0.98f, 1f);
-    private static readonly Color HorizonLight = new Color(0.74f, 0.88f, 0.99f, 1f);
-    private static readonly Color SkyMid = new Color(0.56f, 0.78f, 0.97f, 1f);
-    private static readonly Color SkyUpper = new Color(0.36f, 0.64f, 0.95f, 1f);
-    private static readonly Color Zenith = new Color(0.20f, 0.46f, 0.88f, 1f);
-    private static readonly Color Glow = new Color(1f, 0.98f, 0.88f, 1f);
-    private static readonly Color WindowPale = new Color(0.80f, 0.92f, 1f, 1f);
+    private static readonly Color Haze = new Color(0.60f, 0.80f, 0.96f, 1f);
+    private static readonly Color HorizonLight = new Color(0.46f, 0.72f, 0.97f, 1f);
+    private static readonly Color SkyMid = new Color(0.30f, 0.60f, 0.95f, 1f);
+    private static readonly Color SkyUpper = new Color(0.18f, 0.48f, 0.92f, 1f);
+    private static readonly Color Zenith = new Color(0.10f, 0.36f, 0.85f, 1f);
+    private static readonly Color Glow = new Color(1f, 0.95f, 0.75f, 1f);
+    private static readonly Color WindowPale = new Color(0.65f, 0.82f, 0.98f, 1f);
 
     private sealed class MeshBuilder
     {
@@ -161,9 +161,9 @@ public sealed class MashhadSkyEnvironment : MonoBehaviour
         RenderSettings.fog = true;
         RenderSettings.fogColor = Haze;
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.70f, 0.82f, 0.98f);
-        RenderSettings.ambientEquatorColor = new Color(0.86f, 0.88f, 0.90f);
-        RenderSettings.ambientGroundColor = new Color(0.46f, 0.43f, 0.38f);
+        RenderSettings.ambientSkyColor = new Color(0.55f, 0.68f, 0.92f);
+        RenderSettings.ambientEquatorColor = new Color(0.74f, 0.74f, 0.72f);
+        RenderSettings.ambientGroundColor = new Color(0.42f, 0.38f, 0.32f);
         if (viewCamera != null) viewCamera.backgroundColor = Haze;
 
         GameObject sun = GameObject.Find("Sun");
@@ -172,8 +172,8 @@ public sealed class MashhadSkyEnvironment : MonoBehaviour
             Light light = sun.GetComponent<Light>();
             if (light != null)
             {
-                light.color = new Color(1f, 0.96f, 0.88f);
-                light.intensity = 1.1f;
+                light.color = new Color(1f, 0.95f, 0.84f);
+                light.intensity = 1f;
             }
             sun.transform.rotation = Quaternion.LookRotation(-SunDirection());
         }
@@ -184,8 +184,8 @@ public sealed class MashhadSkyEnvironment : MonoBehaviour
             fillLight.transform.SetParent(transform, false);
             Light fill = fillLight.AddComponent<Light>();
             fill.type = LightType.Directional;
-            fill.color = new Color(0.72f, 0.82f, 1f);
-            fill.intensity = 0.25f;
+            fill.color = new Color(0.62f, 0.74f, 1f);
+            fill.intensity = 0.2f;
             fill.shadows = LightShadows.None;
             fillLight.transform.rotation = Quaternion.LookRotation(new Vector3(0.15f, -0.35f, 0.92f));
         }
@@ -207,10 +207,10 @@ public sealed class MashhadSkyEnvironment : MonoBehaviour
 
         CreatePart("Sky_Dome", BuildDome(), CreateMaterial(shader, "MR_Sky_Dome", 1000), skyRoot);
         CreatePart("Sky_Clouds", BuildClouds(), CreateMaterial(shader, "MR_Sky_Clouds", 1002), cloudRoot);
-        CreatePart("Sky_Far_Mountains", BuildRidge(FarRidgeRadius, 22f, 52f, 0.7f, new Color(0.62f, 0.76f, 0.90f), 0.6f), CreateMaterial(shader, "MR_Sky_Far_Mountains", 1003), skyRoot);
-        CreatePart("Sky_Near_Mountains", BuildRidge(NearRidgeRadius, 12f, 34f, 2.9f, new Color(0.52f, 0.68f, 0.84f), 0.7f), CreateMaterial(shader, "MR_Sky_Near_Mountains", 1004), skyRoot);
-        CreatePart("Sky_City_Far", BuildSkyline(FarCityRadius, 18f, 44f, 10f, 22f, new Color(0.66f, 0.76f, 0.88f, 1f), false, 101), CreateMaterial(shader, "MR_Sky_City_Far", 1005), skyRoot);
-        CreatePart("Sky_City_Near", BuildSkyline(NearCityRadius, 14f, 34f, 9f, 20f, new Color(0.55f, 0.68f, 0.82f, 1f), true, 202), CreateMaterial(shader, "MR_Sky_City_Near", 1006), skyRoot);
+        CreatePart("Sky_Far_Mountains", BuildRidge(FarRidgeRadius, 22f, 52f, 0.7f, new Color(0.45f, 0.62f, 0.85f), 0.65f), CreateMaterial(shader, "MR_Sky_Far_Mountains", 1003), skyRoot);
+        CreatePart("Sky_Near_Mountains", BuildRidge(NearRidgeRadius, 12f, 34f, 2.9f, new Color(0.35f, 0.52f, 0.78f), 0.75f), CreateMaterial(shader, "MR_Sky_Near_Mountains", 1004), skyRoot);
+        CreatePart("Sky_City_Far", BuildSkyline(FarCityRadius, 18f, 44f, 10f, 22f, new Color(0.50f, 0.64f, 0.84f, 1f), false, 101), CreateMaterial(shader, "MR_Sky_City_Far", 1005), skyRoot);
+        CreatePart("Sky_City_Near", BuildSkyline(NearCityRadius, 14f, 34f, 9f, 20f, new Color(0.38f, 0.52f, 0.76f, 1f), true, 202), CreateMaterial(shader, "MR_Sky_City_Near", 1006), skyRoot);
     }
 
     private static Vector3 Pol(float angle, float y, float radius)
@@ -230,7 +230,7 @@ public sealed class MashhadSkyEnvironment : MonoBehaviour
 
         float dAz = Mathf.DeltaAngle(azimuth * Mathf.Rad2Deg, SunAngle * Mathf.Rad2Deg) * Mathf.Deg2Rad;
         float glow = Mathf.Exp(-(dAz * dAz) / 0.5f) * Mathf.Exp(-(elevationDegrees * elevationDegrees) / 900f);
-        return Color.Lerp(baseColor, Glow, glow * 0.35f);
+        return Color.Lerp(baseColor, Glow, glow * 0.2f);
     }
 
     private Mesh BuildDome()
@@ -347,12 +347,12 @@ public sealed class MashhadSkyEnvironment : MonoBehaviour
             Vector3 c = Pol(mid, height, radius);
             Vector3 t = new Vector3(-Mathf.Sin(mid), 0f, Mathf.Cos(mid));
             float r = widthM * 0.32f;
-            int ci = m.Add(c, new Color(0.36f, 0.62f, 0.72f, 1f));
+            int ci = m.Add(c, new Color(0.30f, 0.55f, 0.70f, 1f));
             int first = -1;
             for (int k = 0; k <= 12; k++)
             {
                 float theta = Mathf.PI * k / 12f;
-                Color dc = Color.Lerp(new Color(0.34f, 0.58f, 0.70f, 1f), new Color(0.58f, 0.84f, 0.90f, 1f), Mathf.Sin(theta));
+                Color dc = Color.Lerp(new Color(0.28f, 0.52f, 0.68f, 1f), new Color(0.45f, 0.75f, 0.85f, 1f), Mathf.Sin(theta));
                 int vi = m.Add(c + t * (Mathf.Cos(theta) * r) + Vector3.up * (Mathf.Sin(theta) * r * 0.9f), dc);
                 if (first < 0) first = vi;
             }
@@ -363,7 +363,7 @@ public sealed class MashhadSkyEnvironment : MonoBehaviour
             float mw = 0.7f / radius;
             float mh = height + 22f;
             m.Quad(Pol(a1 - mw * 2f, height - 1f, radius), Pol(a1 - mw * 2f, mh, radius), Pol(a1, mh, radius), Pol(a1, height - 1f, radius), top, top, top, top);
-            Color capColor = new Color(0.96f, 0.82f, 0.42f, 1f);
+            Color capColor = new Color(0.96f, 0.78f, 0.30f, 1f);
             m.Tri(Pol(a1 - mw * 2f, mh, radius), Pol(a1 - mw, mh + 6f, radius), Pol(a1, mh, radius), capColor, capColor, capColor);
         }
         else
@@ -411,14 +411,14 @@ public sealed class MashhadSkyEnvironment : MonoBehaviour
 
     private static Color CloudTint(float y)
     {
-        return Color.Lerp(Color.white, new Color(0.93f, 0.96f, 1f), Mathf.Clamp01((y - 30f) / 65f));
+        return Color.Lerp(Color.white, new Color(0.88f, 0.93f, 1f), Mathf.Clamp01((y - 30f) / 65f));
     }
 
     private static void AddCloudBlob(MeshBuilder m, float angle, float y, float width, float height, Color color)
     {
         Vector3 center = Pol(angle, y, CloudRadius);
         Vector3 right = new Vector3(-Mathf.Sin(angle), 0f, Mathf.Cos(angle));
-        Color centerColor = new Color(color.r, color.g, color.b, 0.92f);
+        Color centerColor = new Color(color.r, color.g, color.b, 0.85f);
         Color edgeColor = new Color(color.r, color.g, color.b, 0f);
         AddDisc(m, center, right, Vector3.up, width * 0.5f, height * 0.5f, centerColor, edgeColor, 14);
     }
