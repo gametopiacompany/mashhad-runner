@@ -2,11 +2,10 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Decorative moving traffic that never touches the three gameplay lanes:
-///  - BRT street: buses and cars drive toward the runner in a lane on the right side.
-///  - Ring road: one extra lane on each side (asphalt strips with edge lines), with a busy stream of cars and buses,
-///    slow ones driving with the runner on the right and fast ones coming against the runner on the left.
-/// Vehicles are small merged meshes that recycle ahead of the runner. Visual only.
+/// Decorative moving traffic on the ring road only, never touching the three gameplay lanes: one extra lane on each
+/// side (asphalt strips with edge lines), slow cars and buses driving with the runner on the right and fast ones
+/// coming against the runner on the left. The BRT street has no moving traffic. Vehicles are small merged meshes
+/// that recycle ahead of the runner. Visual only.
 /// </summary>
 [DefaultExecutionOrder(1150)]
 public sealed class MashhadTraffic : MonoBehaviour
@@ -69,7 +68,6 @@ public sealed class MashhadTraffic : MonoBehaviour
 
     private void Awake()
     {
-        lanes.Add(new Lane { x = 8.6f, speed = -13f, zone = RouteZone.Brt, count = 5, spacing = 34f, oncoming = true });
         lanes.Add(new Lane { x = 7.0f, speed = 9f, zone = RouteZone.RingRoad, count = 8, spacing = 30f, oncoming = false });
         lanes.Add(new Lane { x = -7.0f, speed = -15f, zone = RouteZone.RingRoad, count = 8, spacing = 30f, oncoming = true });
     }
@@ -144,9 +142,8 @@ public sealed class MashhadTraffic : MonoBehaviour
             for (int i = 0; i < lane.count; i++)
             {
                 seedCounter++;
-                bool bus = lane.zone == RouteZone.Brt ? i % 2 == 0 : i % 3 == 0;
                 var v = new Vehicle();
-                v.go = BuildVehicle(bus, seedCounter, lane.oncoming, transform);
+                v.go = BuildVehicle(i % 3 == 0, seedCounter, lane.oncoming, transform);
                 v.z = pz - 20f + i * lane.spacing + Rand(seedCounter) * 6f;
                 lane.vehicles.Add(v);
             }

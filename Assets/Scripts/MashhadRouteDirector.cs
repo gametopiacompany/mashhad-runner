@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 ///  - removes the old BRT props that RunnerGame still builds outside BRT zones;
 ///  - tells the corridor director to skip street segments outside BRT, and hides roadside life and railings there;
 ///  - blends fog, ambient and sun toward the zone ahead and announces a zone when it is entered;
-///  - tilts the camera up toward the shrine while it rises over the end of the BRT street;
+///  - keeps the camera fixed on the road: the shrine is seen behind the underpass portal instead of the camera tilting up;
 ///  - removes obstacles close to a zone boundary so the change of scenery is never a trap.
 /// Visual only; the lanes are never changed.
 /// </summary>
@@ -222,14 +222,8 @@ public sealed class MashhadRouteDirector : MonoBehaviour
 
     private void UpdateLook(float pz)
     {
-        int portal = RouteMap.NextPortalZ(pz);
-        float wanted = 0f;
-        if (portal > 0)
-        {
-            float distanceToPortal = portal - pz;
-            wanted = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(230f, 120f, distanceToPortal)) * Mathf.InverseLerp(10f, 40f, distanceToPortal);
-        }
-        ShrineLook = Mathf.MoveTowards(ShrineLook, wanted, Time.deltaTime * 0.8f);
+        // The camera no longer tilts up to the shrine; the shrine is seen behind the underpass portal.
+        ShrineLook = Mathf.MoveTowards(ShrineLook, 0f, Time.deltaTime * 2f);
     }
 
     private void UpdateToast(float pz)

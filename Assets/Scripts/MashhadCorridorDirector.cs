@@ -4,8 +4,8 @@ using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Reshapes the BRT corridor at runtime without touching RunnerGame: thins out stations, removes the repeated
-/// buildings, builds varied street segments ahead of the player, puts people in stations, swaps the plain
-/// vehicle and sign boxes for varied models, recolours the original road and ground to the bright theme and
+/// buildings, builds varied street segments ahead of the player, puts people and a BRT bus in stations, swaps the
+/// plain vehicle and sign boxes for varied models, recolours the original road and ground to the bright theme and
 /// attaches the cartoon hero to the player and the pursuing agent. Visual only.
 /// </summary>
 public sealed class MashhadCorridorDirector : MonoBehaviour
@@ -188,7 +188,11 @@ public sealed class MashhadCorridorDirector : MonoBehaviour
                     continue;
                 }
                 seen.Add(id);
-                if (handled.Add(id)) DressStation(t);
+                if (handled.Add(id))
+                {
+                    DressStation(t);
+                    AddStationBus(t);
+                }
             }
             else if (n == "BRT Right Pole")
             {
@@ -211,7 +215,9 @@ public sealed class MashhadCorridorDirector : MonoBehaviour
             }
             else if (n == "MR_Original_BRT_Bus")
             {
-                if (MashhadCityBuilder.NearStation(z, 9.5f) || MashhadCityBuilder.InGateZone(z, 6f)) Destroy(root);
+                // The roadside buses of the base game stand on arbitrary spots (even on stalls and rides);
+                // buses now stand only at the kept stations, see AddStationBus.
+                Destroy(root);
             }
             else if (n == "Simple Vehicle")
             {
@@ -235,5 +241,14 @@ public sealed class MashhadCorridorDirector : MonoBehaviour
         MashhadPeopleFactory.Create(station, new Vector3(-0.12f, 0.79f, 0.65f), 90f, seed + 2, MashhadPeopleFactory.Pose.SeatedNewspaper);
         MashhadPeopleFactory.Create(station, new Vector3(-0.12f, 0.79f, 1.65f), 90f, seed + 3, MashhadPeopleFactory.Pose.SeatedPhone);
         MashhadPeopleFactory.Create(station, new Vector3(0.55f, 0.26f, 2.3f), 90f, seed + 4, MashhadPeopleFactory.Pose.Standing);
+    }
+
+    /// <summary>A BRT bus waits at the kerb next to the station, facing the direction of travel. It belongs to the station and goes with it.</summary>
+    private static void AddStationBus(Transform station)
+    {
+        int variant = Mathf.Abs(Mathf.RoundToInt(station.position.z / 24f)) * 2 + 1;
+        GameObject bus = MashhadRunnerArtFactory.CreateBrtBus(new Vector3(-5.2f, 0f, station.position.z), variant);
+        bus.name = "MR_Station_Bus";
+        bus.transform.SetParent(station, true);
     }
 }
