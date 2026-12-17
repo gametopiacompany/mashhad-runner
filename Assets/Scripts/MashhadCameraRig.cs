@@ -5,8 +5,9 @@ using UnityEngine;
 /// Chase camera without editing RunnerGame. RunnerGame still moves the camera in its own LateUpdate; this component
 /// runs after it (execution order 1000) and writes the final pose from its own smoothed position. The view looks far
 /// down the road (so the path ahead is in focus) with a wide field of view (so the surroundings stay visible). It
-/// follows jumps a little, dips briefly on landing and re-applies the hit shake. While the intro plays the intro
-/// drives the camera.
+/// follows jumps a little, rises with the runner while running on metro roofs, dips briefly on landing, re-applies
+/// the hit shake and winds gently left and right inside the underpass so the tunnel feels like it turns.
+/// While the intro plays the intro drives the camera.
 /// </summary>
 [DefaultExecutionOrder(1000)]
 public sealed class MashhadCameraRig : MonoBehaviour
@@ -25,6 +26,7 @@ public sealed class MashhadCameraRig : MonoBehaviour
     private Vector3 pos;
     private bool init;
     private float nextAcquire;
+    private float swayWeight;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Install()
@@ -69,8 +71,13 @@ public sealed class MashhadCameraRig : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt <= 0f) return;
 
+        float roof = MashhadMetroRoofs.Offset;
         float py = Mathf.Clamp(player.position.y, 0f, 3f);
-        Vector3 desired = new Vector3(player.position.x * 0.4f, Height + py * 0.3f, player.position.z - Back);
+        float inTunnel = RouteMap.ZoneAt(player.position.z + 25f) == RouteZone.Underpass ? 1f : 0f;
+        swayWeight = Mathf.MoveTowards(swayWeight, inTunnel, dt * 0.8f);
+        float wave = Mathf.Sin(player.position.z * 0.035f) * swayWeight;
+
+        Vector3 desired = new Vector3(player.position.x * 0.4f - wave * 1.2f, Height + py * 0.3f + roof * 0.8f, player.position.z - Back);
         if (!init)
         {
             pos = cam.transform.position;
@@ -88,7 +95,8 @@ public sealed class MashhadCameraRig : MonoBehaviour
             if (shake > 0f) shown += Random.insideUnitSphere * 0.15f * Mathf.Clamp01(shake / 0.25f);
         }
         cam.transform.position = shown;
-        cam.transform.LookAt(new Vector3(player.position.x, LookHeight + py * 0.4f, player.position.z + LookAhead));
+        cam.transform.LookAt(new Vector3(player.position.x + wave * 3.5f, LookHeight + py * 0.4f + roof, player.position.z + LookAhead));
+        cam.transform.Rotate(0f, 0f, -wave * 4f, Space.Self);
         cam.fieldOfView = Fov;
     }
 }
