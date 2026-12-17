@@ -2,18 +2,20 @@ using System.Reflection;
 using UnityEngine;
 
 /// <summary>
-/// Close, slightly top-down chase camera without editing RunnerGame. RunnerGame still moves the camera in its own
-/// LateUpdate; this component runs after it (execution order 1000) and writes the final pose from its own smoothed
-/// position. It follows jumps a little, dips briefly on landing and re-applies the hit shake. While the intro plays the
-/// intro drives the camera.
+/// Chase camera without editing RunnerGame. RunnerGame still moves the camera in its own LateUpdate; this component
+/// runs after it (execution order 1000) and writes the final pose from its own smoothed position. The view looks far
+/// down the road (so the path ahead is in focus) with a wide field of view (so the surroundings stay visible). It
+/// follows jumps a little, dips briefly on landing and re-applies the hit shake. While the intro plays the intro
+/// drives the camera.
 /// </summary>
 [DefaultExecutionOrder(1000)]
 public sealed class MashhadCameraRig : MonoBehaviour
 {
-    private const float Height = 4.2f;
-    private const float Back = 5f;
-    private const float LookHeight = 0.9f;
-    private const float LookAhead = 4.5f;
+    private const float Height = 3.8f;
+    private const float Back = 5.8f;
+    private const float LookHeight = 1.1f;
+    private const float LookAhead = 9f;
+    private const float Fov = 68f;
 
     private static readonly FieldInfo ShakeField = typeof(RunnerGame).GetField("shakeTimer", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -87,5 +89,6 @@ public sealed class MashhadCameraRig : MonoBehaviour
         }
         cam.transform.position = shown;
         cam.transform.LookAt(new Vector3(player.position.x, LookHeight + py * 0.4f, player.position.z + LookAhead));
+        cam.fieldOfView = Fov;
     }
 }
