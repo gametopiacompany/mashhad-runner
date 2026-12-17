@@ -6,7 +6,13 @@ using UnityEngine.Rendering;
 /// Adds natural-looking detail to the distant shrine drawn by MashhadSkyDetails without removing it: soft glow and
 /// hazy buildings behind it, shading and highlights on the domes and minarets, muqarnas and arched lantern windows,
 /// a glowing niche, a silhouette crowd, battlements, cypress trees and lamps in front and an atmospheric haze veil.
-/// The original pigeons keep flying; a second flock circles the minarets and the dome. Visual only.
+/// The original pigeons keep flying; a second flock circles the minarets and the dome.
+///
+/// The sky layers are drawn by render queue (no depth), so every layer gets its own queue number and the queues of
+/// the original shrine and pigeons are re-asserted twice a second:
+///   1007 glow and hazy buildings behind, 1008 original shrine, 1010 details, 1011 haze veil,
+///   1012 original pigeons, 1013 extra pigeons.
+/// Visual only.
 /// </summary>
 public sealed class MashhadShrineDetail : MonoBehaviour
 {
@@ -14,6 +20,13 @@ public sealed class MashhadShrineDetail : MonoBehaviour
     private const float ShrineRadius = 265f;
     private const float Scale = 0.64f;
     private const int BirdCount = 14;
+
+    private const int QueueBack = 1007;
+    private const int QueueShrine = 1008;
+    private const int QueueDetail = 1010;
+    private const int QueueVeil = 1011;
+    private const int QueueOldBirds = 1012;
+    private const int QueueNewBirds = 1013;
 
     private static readonly Color Haze = new Color(0.60f, 0.80f, 0.96f, 1f);
     private static readonly Color GoldHi = new Color(1f, 0.93f, 0.62f, 1f);
@@ -87,6 +100,8 @@ public sealed class MashhadShrineDetail : MonoBehaviour
     private Vector3 tangent;
     private Vector3 inward;
     private Transform detailRoot;
+    private Material shrineMaterial;
+    private Material oldBirdMaterial;
     private Transform[] birds;
     private Transform[] wingsL;
     private Transform[] wingsR;
@@ -97,7 +112,6 @@ public sealed class MashhadShrineDetail : MonoBehaviour
     private Vector3[] centers;
     private float flockTime;
     private float nextCheck;
-    private bool oldBirdsMoved;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Install()
@@ -110,19 +124,25 @@ public sealed class MashhadShrineDetail : MonoBehaviour
 
     private void Update()
     {
-        if (detailRoot == null)
+        if (Time.unscaledTime >= nextCheck)
         {
-            if (Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + 0.5f;
-            TryBuild();
-            return;
+            if (detailRoot == null) TryBuild();
+            else AssertQueues();
         }
+        if (detailRoot == null) return;
 
         if (!detailRoot.gameObject.activeInHierarchy) return;
         float dt = Time.deltaTime;
         if (dt <= 0f) return;
         flockTime += dt;
         AnimateFlock();
+    }
+
+    private void AssertQueues()
+    {
+        if (shrineMaterial != null && shrineMaterial.renderQueue != QueueShrine) shrineMaterial.renderQueue = QueueShrine;
+        if (oldBirdMaterial != null && oldBirdMaterial.renderQueue != QueueOldBirds) oldBirdMaterial.renderQueue = QueueOldBirds;
     }
 
     private void TryBuild()
@@ -145,17 +165,17 @@ public sealed class MashhadShrineDetail : MonoBehaviour
         tangent = new Vector3(-Mathf.Sin(ShrineAngle), 0f, Mathf.Cos(ShrineAngle));
         inward = new Vector3(-origin.x, 0f, -origin.z).normalized;
 
+        MeshRenderer shrineRenderer = shrine.GetComponent<MeshRenderer>();
+        shrineMaterial = shrineRenderer != null ? shrineRenderer.sharedMaterial : null;
         MeshRenderer oldBirdRenderer = pigeon.GetComponentInChildren<MeshRenderer>();
-        if (oldBirdRenderer != null && !oldBirdsMoved)
-        {
-            oldBirdRenderer.sharedMaterial.renderQueue = 1011;
-            oldBirdsMoved = true;
-        }
+        oldBirdMaterial = oldBirdRenderer != null ? oldBirdRenderer.sharedMaterial : null;
+        AssertQueues();
 
         detailRoot = new GameObject("Sky_Shrine_Extra").transform;
         detailRoot.SetParent(root, false);
-        Part("Back", BuildBack(), shader, 1007);
-        Part("Front", BuildFront(), shader, 1009);
+        Part("Back", BuildBack(), shader, QueueBack);
+        Part("Front", BuildFront(), shader, QueueDetail);
+        Part("Veil", BuildVeil(), shader, QueueVeil);
         BuildFlock(shader);
     }
 
@@ -462,9 +482,16 @@ public sealed class MashhadShrineDetail : MonoBehaviour
             Disc(m, x, 10f, 2.6f, 2.6f, new Color(1f, 0.88f, 0.5f, 0.9f), new Color(1f, 0.88f, 0.5f, 0f), 10);
         }
 
+        return m.ToMesh("MR_Shrine_Front");
+    }
+
+    /// <summary>Atmospheric haze over the whole shrine, thicker towards the ground. Drawn after the details and before the pigeons.</summary>
+    private Mesh BuildVeil()
+    {
+        var m = new MeshBuilder();
         Rect(m, -115f, -20f, 115f, 30f, A(Haze, 0.62f), A(Haze, 0.2f));
         Rect(m, -115f, 30f, 115f, 95f, A(Haze, 0.2f), A(Haze, 0.04f));
-        return m.ToMesh("MR_Shrine_Front");
+        return m.ToMesh("MR_Shrine_Veil");
     }
 
     // ------------------------------------------------------------------ extra pigeons
@@ -477,7 +504,7 @@ public sealed class MashhadShrineDetail : MonoBehaviour
         meshes.Add(wingMesh);
         var material = new Material(shader);
         material.name = "MR_Shrine_Birds2";
-        material.renderQueue = 1012;
+        material.renderQueue = QueueNewBirds;
         materials.Add(material);
 
         birds = new Transform[BirdCount];
