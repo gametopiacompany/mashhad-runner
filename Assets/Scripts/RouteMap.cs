@@ -158,12 +158,12 @@ public static class RouteMap
             case RouteZone.Underpass:
                 return new Atmosphere
                 {
-                    fog = new Color(0.10f, 0.11f, 0.14f),
-                    ambientSky = new Color(0.30f, 0.32f, 0.38f),
-                    ambientEquator = new Color(0.28f, 0.29f, 0.33f),
-                    ambientGround = new Color(0.15f, 0.15f, 0.16f),
-                    sunColor = new Color(0.9f, 0.9f, 1f),
-                    fogStart = 22f, fogEnd = 120f, sunIntensity = 0.25f
+                    fog = new Color(0.07f, 0.09f, 0.13f),
+                    ambientSky = new Color(0.36f, 0.38f, 0.46f),
+                    ambientEquator = new Color(0.30f, 0.31f, 0.37f),
+                    ambientGround = new Color(0.16f, 0.16f, 0.18f),
+                    sunColor = new Color(0.9f, 0.92f, 1f),
+                    fogStart = 30f, fogEnd = 150f, sunIntensity = 0.2f
                 };
             case RouteZone.Metro:
                 return new Atmosphere

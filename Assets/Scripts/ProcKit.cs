@@ -173,6 +173,12 @@ public sealed class MeshBatcher
         Add(ProcKit.Cube, center, rotation, size, ProcKit.GetMaterial(color, smoothness, 0f, emission));
     }
 
+    /// <summary>Box with a caller-owned material, for parts whose glow is animated (see TunnelFx).</summary>
+    public void BoxMat(Vector3 center, Vector3 size, Material material)
+    {
+        Add(ProcKit.Cube, center, Quaternion.identity, size, material);
+    }
+
     /// <summary>Ellipsoid; <paramref name="diameters"/> is the full size on each axis.</summary>
     public void Sphere(Vector3 center, Vector3 diameters, Color color, float smoothness = 0.12f, float metallic = 0f, float emission = 0f)
     {
@@ -237,7 +243,16 @@ public static class DotFont
         { 'G', new[] { "01111", "10000", "10000", "10011", "10001", "10001", "01111" } },
         { 'E', new[] { "11111", "10000", "10000", "11110", "10000", "10000", "11111" } },
         { 'O', new[] { "01110", "10001", "10001", "10001", "10001", "10001", "01110" } },
-        { 'L', new[] { "10000", "10000", "10000", "10000", "10000", "10000", "11111" } }
+        { 'L', new[] { "10000", "10000", "10000", "10000", "10000", "10000", "11111" } },
+        { 'A', new[] { "01110", "10001", "10001", "11111", "10001", "10001", "10001" } },
+        { 'D', new[] { "11110", "10001", "10001", "10001", "10001", "10001", "11110" } },
+        { 'K', new[] { "10001", "10010", "10100", "11000", "10100", "10010", "10001" } },
+        { 'S', new[] { "01111", "10000", "10000", "01110", "00001", "00001", "11110" } },
+        { 'W', new[] { "10001", "10001", "10001", "10101", "10101", "11011", "10001" } },
+        { 'H', new[] { "10001", "10001", "10001", "11111", "10001", "10001", "10001" } },
+        { 'C', new[] { "01110", "10001", "10000", "10000", "10000", "10001", "01110" } },
+        { 'P', new[] { "11110", "10001", "10001", "11110", "10000", "10000", "10000" } },
+        { 'Y', new[] { "10001", "10001", "01010", "00100", "00100", "00100", "00100" } }
     };
 
     public static float Width(string text, float cell)

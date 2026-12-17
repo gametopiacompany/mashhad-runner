@@ -194,25 +194,50 @@ public static class EnvironmentFactory
     {
         float c = (s + e) * 0.5f;
         float length = e - s;
-        RoadBase(b, s, e, new Color(0.15f, 0.16f, 0.18f), 36f, new Color(0.30f, 0.30f, 0.30f), 0.35f);
+        bool works = TunnelDetails.IsWorksChunk(s);
+        float bz0 = s + TunnelDetails.BayStart;
+        float bz1 = s + TunnelDetails.BayEnd;
+
+        if (works)
+        {
+            b.Box(V(0f, -0.02f, c), V(8f, 0.08f, length), new Color(0.15f, 0.16f, 0.18f), 0.35f);
+            TunnelDetails.Ground(b, s, e);
+        }
+        else
+        {
+            RoadBase(b, s, e, new Color(0.15f, 0.16f, 0.18f), 36f, new Color(0.30f, 0.30f, 0.30f), 0.35f);
+        }
         LaneMarks(b, s, e, new Color(0.9f, 0.9f, 0.85f));
 
         for (int side = -1; side <= 1; side += 2)
         {
-            b.Box(V(side * 5.1f, 3.8f, c), V(0.8f, 7.6f, length), Concrete, 0.15f);
-            b.Box(V(side * 4.45f, 0.2f, c), V(0.7f, 0.4f, length), new Color(0.4f, 0.4f, 0.42f), 0.2f);
-            b.Box(V(side * 4.68f, 1.4f, c), V(0.04f, 1.2f, length), Teal, 0.4f);
-            b.Box(V(side * 4.68f, 5.0f, c), V(0.04f, 0.3f, length), new Color(0.9f, 0.5f, 0.1f), 0.3f, 0.3f);
+            // On the left side of the works chunk the wall opens into the roadworks bay.
+            bool cut = works && side < 0;
+            int spans = cut ? 2 : 1;
+            for (int sp = 0; sp < spans; sp++)
+            {
+                float z0 = cut ? (sp == 0 ? s : bz1) : s;
+                float z1 = cut ? (sp == 0 ? bz0 : e) : e;
+                float sc = (z0 + z1) * 0.5f;
+                float sl = z1 - z0;
+                b.Box(V(side * 5.1f, 3.8f, sc), V(0.8f, 7.6f, sl), Concrete, 0.15f);
+                b.Box(V(side * 4.45f, 0.2f, sc), V(0.7f, 0.4f, sl), new Color(0.4f, 0.4f, 0.42f), 0.2f);
+                b.Box(V(side * 4.68f, 1.4f, sc), V(0.04f, 1.2f, sl), Teal, 0.4f);
+                b.Box(V(side * 4.68f, 5.0f, sc), V(0.04f, 0.3f, sl), new Color(0.9f, 0.5f, 0.1f), 0.3f, 0.3f);
+            }
             for (int z = s; z < e; z += 6)
             {
+                if (cut && z + 1f > bz0 - 1f && z + 1f < bz1 + 1f) continue;
                 b.Box(V(side * 4.12f, 0.3f, z + 1f), V(0.08f, 0.12f, 2f), Amber, 0.2f, 0.8f);
             }
             for (int z = s + 6; z < e; z += 12)
             {
+                if (cut && z > bz0 - 1f && z < bz1 + 1f) continue;
                 b.Box(V(side * 4.6f, 4.2f, z), V(0.2f, 0.35f, 0.9f), Amber, 0.2f, 1.2f);
             }
             for (int z = s; z < e; z += 32)
             {
+                if (cut && z > bz0 - 1.5f && z < bz1 + 1.5f) continue;
                 b.Box(V(side * 4.75f, 3.7f, z), V(0.5f, 7.4f, 0.9f), new Color(0.5f, 0.5f, 0.52f), 0.15f);
             }
         }
@@ -233,6 +258,12 @@ public static class EnvironmentFactory
                 b.CylinderRot(V(side * 2f, 6.6f, z), 0.45f, 2.2f, Quaternion.Euler(90f, 0f, 0f), new Color(0.5f, 0.52f, 0.55f), 0.5f, 0.5f);
                 b.Sphere(V(side * 2f, 6.2f, z - 1.2f), V(0.15f, 0.15f, 0.15f), new Color(1f, 0.2f, 0.15f), 0.2f, 0f, 1.5f);
             }
+        }
+
+        TunnelDetails.MiniLights(b, s, e, works);
+        if (works)
+        {
+            TunnelDetails.Roadworks(b, s);
         }
 
         if (RouteMap.IsZoneStart(s))
