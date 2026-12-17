@@ -3,13 +3,16 @@ using UnityEngine;
 
 /// <summary>
 /// Greener, warmer BRT street: grass verges, two rows of broadleaf trees, lawns and flower dots on every BRT chunk,
-/// plus a gentle warm tint on ambient, fog and sun light. Visual only.
+/// plus a gentle warm tint on ambient, fog and sun light. Trees and flowers keep clear of the stations and their
+/// buses. Visual only.
 /// </summary>
 [DefaultExecutionOrder(1150)]
 public sealed class MashhadGreenery : MonoBehaviour
 {
     private const float Ahead = 240f;
     private const float Behind = 40f;
+    private const float StationSpacing = 96f;
+    private const float StationClearance = 8.5f;
     private static readonly Color Trunk = new Color(0.36f, 0.25f, 0.16f);
 
     private readonly List<GameObject> chunks = new List<GameObject>();
@@ -37,6 +40,13 @@ public sealed class MashhadGreenery : MonoBehaviour
     {
         float v = Mathf.Sin(seed * 12.9898f) * 43758.5453f;
         return v - Mathf.Floor(v);
+    }
+
+    /// <summary>True near a kept BRT station (every 96 m), where a bus waits at the kerb.</summary>
+    private static bool NearStation(float z)
+    {
+        float station = Mathf.Round(z / StationSpacing) * StationSpacing;
+        return Mathf.Abs(z - station) < StationClearance;
     }
 
     private void ResetRoute(float z)
@@ -113,7 +123,7 @@ public sealed class MashhadGreenery : MonoBehaviour
             for (int side = -1; side <= 1; side += 2)
             {
                 float zz = z + (side > 0 ? 0f : 4.5f);
-                if (side < 0 && zz > s + 108f && zz < s + 134f) continue;
+                if (side < 0 && NearStation(zz)) continue;
                 Tree(b, side * 4.9f, zz, z * 3 + side, 0.85f);
             }
         }
@@ -130,6 +140,7 @@ public sealed class MashhadGreenery : MonoBehaviour
         {
             for (int side = -1; side <= 1; side += 2)
             {
+                if (side < 0 && NearStation(z + 1.5f)) continue;
                 int seed = z * 11 + side;
                 float r = Rand(seed);
                 Color col = r < 0.33f ? pink : (r < 0.66f ? yellow : white);
