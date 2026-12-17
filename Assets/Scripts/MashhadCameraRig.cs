@@ -2,17 +2,18 @@ using System.Reflection;
 using UnityEngine;
 
 /// <summary>
-/// Closer, lower chase camera without editing RunnerGame. RunnerGame still moves the camera in its own LateUpdate;
-/// this component runs after it (execution order 1000) and writes the final pose from its own smoothed position, so
-/// the original far camera never shows. The hit shake is re-applied. While the intro plays the intro drives the camera.
+/// Close, slightly top-down chase camera without editing RunnerGame. RunnerGame still moves the camera in its own
+/// LateUpdate; this component runs after it (execution order 1000) and writes the final pose from its own smoothed
+/// position. It follows jumps a little, dips briefly on landing and re-applies the hit shake. While the intro plays the
+/// intro drives the camera.
 /// </summary>
 [DefaultExecutionOrder(1000)]
 public sealed class MashhadCameraRig : MonoBehaviour
 {
-    private const float Height = 4.1f;
-    private const float Back = 6.2f;
-    private const float LookHeight = 1.2f;
-    private const float LookAhead = 6f;
+    private const float Height = 4.2f;
+    private const float Back = 5f;
+    private const float LookHeight = 0.9f;
+    private const float LookAhead = 4.5f;
 
     private static readonly FieldInfo ShakeField = typeof(RunnerGame).GetField("shakeTimer", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -66,7 +67,8 @@ public sealed class MashhadCameraRig : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt <= 0f) return;
 
-        Vector3 desired = new Vector3(player.position.x * 0.4f, Height, player.position.z - Back);
+        float py = Mathf.Clamp(player.position.y, 0f, 3f);
+        Vector3 desired = new Vector3(player.position.x * 0.4f, Height + py * 0.3f, player.position.z - Back);
         if (!init)
         {
             pos = cam.transform.position;
@@ -75,12 +77,15 @@ public sealed class MashhadCameraRig : MonoBehaviour
         pos = Vector3.Lerp(pos, desired, 1f - Mathf.Exp(-9f * dt));
 
         Vector3 shown = pos;
+        float bump = MashhadHeroCharacter.LandImpulse;
+        MashhadHeroCharacter.LandImpulse = Mathf.MoveTowards(bump, 0f, dt * 5f);
+        shown.y -= 0.16f * bump;
         if (ShakeField != null)
         {
             float shake = (float)ShakeField.GetValue(game);
             if (shake > 0f) shown += Random.insideUnitSphere * 0.15f * Mathf.Clamp01(shake / 0.25f);
         }
         cam.transform.position = shown;
-        cam.transform.LookAt(new Vector3(player.position.x, LookHeight, player.position.z + LookAhead));
+        cam.transform.LookAt(new Vector3(player.position.x, LookHeight + py * 0.4f, player.position.z + LookAhead));
     }
 }

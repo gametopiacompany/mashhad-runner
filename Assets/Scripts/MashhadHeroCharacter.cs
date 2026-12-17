@@ -4,26 +4,36 @@ using UnityEngine;
 /// <summary>
 /// Replaces the blocky Kenney character with a rounded cartoon hero (green hoodie, jeans, white sneakers) and a
 /// suit-wearing variant for the pursuing agent. The parts are small meshes that share the vertex colour material and
-/// are animated by code: run cycle with knee and elbow bend, jump arc, low backward slide, stumble on game over and
-/// the hit blink. The agent lies face down while MashhadAgentChase.Stunned is true. With introMode the actor is used
-/// by the opening scene (unscaled time, scripted actions: 0 run, 1 spray, 2 startled, 3 whistle).
+/// are animated by code. With introMode the actor is used by the opening scene (unscaled time, scripted actions:
+/// 0 run, 1 spray, 2 startled, 3 whistle).
 ///
-/// Jump height: RunnerGame moves the player with Lerp(position, target, 12 * dt), which scales the vertical speed
-/// down to about a fifth, so the real jump is far lower than the physics suggest. While airborne this script
-/// integrates the jump itself (apex about 2.4 m, frame-rate independent) and writes the height to the player root.
-/// RunnerGame's private vertical velocity is reset on landing. If that field cannot be found the original jump stays.
+/// Runner feel for the player (a Subway-Surfers style response) without editing RunnerGame:
+///  - Jump: RunnerGame's own jump is damped by its position lerp, so the jump is integrated here with a snappy rise
+///    (gravity 24), a faster fall (gravity 40), apex about 2.2 m, a fast-fall when sliding in the air, squash and
+///    stretch, and a camera dip on landing (LandImpulse).
+///  - Lane change: the x position follows the chosen lane with a critically damped spring, and the body turns and
+///    leans into the move.
+///  - Hit: a short stumble forward together with the game's blink.
+/// The agent lies face down while MashhadAgentChase.Stunned is true and is drawn MashhadAgentChase.VisualOffset closer.
 /// </summary>
 public sealed class MashhadHeroCharacter : MonoBehaviour
 {
+    /// <summary>Set to 1 when the player lands; the camera rig uses it for a small dip and decays it.</summary>
+    public static float LandImpulse;
+
     public bool isAgent;
     public bool introMode;
     public int introAction;
 
-    private const float JumpSpeed = 9.8f;
-    private const float Gravity = 20f;
-    private const float AirDuration = 2f * JumpSpeed / Gravity;
+    private const float JumpSpeed = 10.4f;
+    private const float UpGravity = 24f;
+    private const float DownGravity = 40f;
+    private const float FastFall = -22f;
     private const float LandDuration = 0.2f;
     private const float BaseScale = 0.9f;
+    private const float LaneWidth = 2.2f;
+
+    private static readonly float AirDuration = JumpSpeed / UpGravity + Mathf.Sqrt(2f * (JumpSpeed * JumpSpeed / (2f * UpGravity)) / DownGravity);
 
     private static readonly BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly FieldInfo VerticalVelocityField = typeof(RunnerGame).GetField("verticalVelocity", Flags);
@@ -31,6 +41,7 @@ public sealed class MashhadHeroCharacter : MonoBehaviour
     private static readonly FieldInfo GameOverField = typeof(RunnerGame).GetField("gameOver", Flags);
     private static readonly FieldInfo InvulnerableField = typeof(RunnerGame).GetField("invulnerableTimer", Flags);
     private static readonly FieldInfo SpeedField = typeof(RunnerGame).GetField("currentSpeed", Flags);
+    private static readonly FieldInfo LaneField = typeof(RunnerGame).GetField("lane", Flags);
 
     private struct Pose
     {
@@ -120,6 +131,9 @@ public sealed class MashhadHeroCharacter : MonoBehaviour
     private bool built;
     private bool wasAirborne;
     private bool jumping;
+    private bool lateralInit;
+    private float lateralX;
+    private float lateralVelocity;
     private float jumpHeight;
     private float jumpVelocity;
     private float jumpTime;
@@ -131,6 +145,10 @@ public sealed class MashhadHeroCharacter : MonoBehaviour
     private float phase;
     private float lastX;
     private float yaw;
+    private float rollSmooth;
+    private float stumble;
+    private float lastInvulnerable;
+    private float agentShift;
 
     private void Start()
     {
@@ -170,6 +188,23 @@ public sealed class MashhadHeroCharacter : MonoBehaviour
         return (bool)field.GetValue(game);
     }
 
+    private void SimulateLateral(float dt)
+    {
+        if (LaneField == null) return;
+        if (game == null) game = FindObjectOfType<RunnerGame>();
+        if (game == null) return;
+        Vector3 p = transform.position;
+        if (!lateralInit)
+        {
+            lateralInit = true;
+            lateralX = p.x;
+            lateralVelocity = 0f;
+        }
+        float target = (int)LaneField.GetValue(game) * LaneWidth;
+        lateralX = Mathf.SmoothDamp(lateralX, target, ref lateralVelocity, 0.075f, 40f, dt);
+        transform.position = new Vector3(lateralX, p.y, p.z);
+    }
+
     private void SimulateJump(float dt)
     {
         if (VerticalVelocityField == null) return;
@@ -185,11 +220,11 @@ public sealed class MashhadHeroCharacter : MonoBehaviour
 
         if (game == null) game = FindObjectOfType<RunnerGame>();
         jumpTime += dt;
-        jumpVelocity -= Gravity * dt;
+        jumpVelocity -= (jumpVelocity > 0f ? UpGravity : DownGravity) * dt;
         if (game != null)
         {
             float original = (float)VerticalVelocityField.GetValue(game);
-            if (original <= -13.9f) jumpVelocity = Mathf.Min(jumpVelocity, -14f);
+            if (original <= -13.9f) jumpVelocity = Mathf.Min(jumpVelocity, FastFall);
         }
 
         jumpHeight += jumpVelocity * dt;
@@ -207,25 +242,39 @@ public sealed class MashhadHeroCharacter : MonoBehaviour
         float dt = introMode ? Time.unscaledDeltaTime : Time.deltaTime;
         if (!built || dt <= 0f) return;
 
+        bool controlled = !isAgent && !introMode;
         bool over = !introMode && (isAgent ? MashhadAgentChase.Stunned : ReadBool(GameOverField));
         float runScale = introMode ? 1f : Mathf.Clamp(ReadFloat(SpeedField, 11f) / 11f, 0.8f, 1.8f);
 
-        if (!isAgent && !introMode) SimulateJump(dt);
-        bool airborne = !isAgent && !introMode && transform.position.y > 0.08f;
+        if (controlled)
+        {
+            SimulateLateral(dt);
+            SimulateJump(dt);
+        }
+        bool airborne = controlled && transform.position.y > 0.08f;
         if (airborne && !wasAirborne) airTime = 0f;
         if (airborne) airTime += dt;
-        if (!airborne && wasAirborne) landTimer = LandDuration;
+        if (!airborne && wasAirborne)
+        {
+            landTimer = LandDuration;
+            if (controlled) LandImpulse = 1f;
+        }
         if (landTimer > 0f) landTimer -= dt;
         wasAirborne = airborne;
 
-        bool sliding = !isAgent && !introMode && !airborne && !over && ReadFloat(SlideTimerField, 0f) > 0f;
+        float invulnerable = controlled ? ReadFloat(InvulnerableField, 0f) : 0f;
+        if (invulnerable > lastInvulnerable + 0.5f) stumble = 0.5f;
+        lastInvulnerable = invulnerable;
+        if (stumble > 0f) stumble -= dt;
+
+        bool sliding = controlled && !airborne && !over && ReadFloat(SlideTimerField, 0f) > 0f;
         airBlend = Mathf.MoveTowards(airBlend, airborne ? 1f : 0f, dt / 0.08f);
         slideBlend = Mathf.MoveTowards(slideBlend, sliding ? 1f : 0f, dt / (sliding ? 0.08f : 0.16f));
         overBlend = Mathf.MoveTowards(overBlend, over ? 1f : 0f, dt / 0.25f);
 
-        if (!isAgent && !introMode)
+        if (controlled)
         {
-            bool hidden = ReadFloat(InvulnerableField, 0f) > 0f && Mathf.FloorToInt(Time.time * 14f) % 2 != 0 && !over;
+            bool hidden = invulnerable > 0f && Mathf.FloorToInt(Time.time * 14f) % 2 != 0 && !over;
             if (body.gameObject.activeSelf == hidden) body.gameObject.SetActive(!hidden);
         }
 
@@ -247,7 +296,7 @@ public sealed class MashhadHeroCharacter : MonoBehaviour
         run.stretch = 1f;
 
         float p = Mathf.Clamp01(airTime / AirDuration);
-        float arc = Mathf.Sin(p * Mathf.PI);
+        float arc = Mathf.Clamp01(transform.position.y / 2.2f);
         float tuck = Mathf.Sin(Mathf.Clamp01(p / 0.9f) * Mathf.PI);
         float launch = 1f - Mathf.SmoothStep(0f, 1f, p / 0.25f);
         Pose jump;
@@ -262,7 +311,7 @@ public sealed class MashhadHeroCharacter : MonoBehaviour
         jump.lean = 12f + arc * 14f;
         jump.pitch = arc * 10f;
         jump.bob = 0f;
-        jump.stretch = 1f + 0.06f * launch - 0.08f * arc;
+        jump.stretch = 1f + 0.08f * launch - 0.07f * arc;
 
         Pose slide;
         slide.tl = -60f;
@@ -300,24 +349,37 @@ public sealed class MashhadHeroCharacter : MonoBehaviour
         {
             float l = Mathf.Sin(landTimer / LandDuration * Mathf.PI);
             pose.pitch += 8f * l;
-            pose.stretch -= 0.12f * l;
+            pose.stretch -= 0.16f * l;
             pose.tl -= 20f * l;
             pose.tr -= 20f * l;
-            pose.kl += 30f * l;
-            pose.kr += 30f * l;
+            pose.kl += 40f * l;
+            pose.kr += 40f * l;
+        }
+
+        if (stumble > 0f)
+        {
+            float st = Mathf.Sin(Mathf.Clamp01(stumble / 0.5f) * Mathf.PI);
+            pose.pitch += 26f * st;
+            pose.tl -= 35f * st;
+            pose.tr += 20f * st;
+            pose.sl -= 55f * st;
+            pose.sr -= 55f * st;
+            pose.stretch -= 0.05f * st;
         }
 
         if (introMode && introAction != 0) pose = IntroPose(introAction, Time.unscaledTime);
 
         float vx = (transform.position.x - lastX) / dt;
         lastX = transform.position.x;
-        yaw = introMode ? 0f : Mathf.Lerp(yaw, Mathf.Clamp(vx * 3f, -20f, 20f), Mathf.Clamp01(dt * 10f));
-        float roll = Mathf.Clamp(-yaw * 0.5f, -12f, 12f);
+        yaw = introMode ? 0f : Mathf.Lerp(yaw, Mathf.Clamp(vx * 2f, -25f, 25f), Mathf.Clamp01(dt * 14f));
+        rollSmooth = introMode ? 0f : Mathf.Lerp(rollSmooth, Mathf.Clamp(-vx * 0.9f, -16f, 16f), Mathf.Clamp01(dt * 14f));
         float twist = s * 6f * (1f - airBlend) * (1f - slideBlend);
+        float targetShift = (isAgent && !introMode) ? MashhadAgentChase.VisualOffset : 0f;
+        agentShift = Mathf.MoveTowards(agentShift, targetShift, 6f * dt);
 
         float stretchXZ = 1f / Mathf.Sqrt(Mathf.Max(0.5f, pose.stretch));
-        body.localRotation = Quaternion.Euler(pose.pitch, yaw, roll);
-        body.localPosition = new Vector3(0f, pose.bob + 0.12f * slideBlend, 0.85f * slideBlend);
+        body.localRotation = Quaternion.Euler(pose.pitch, yaw, rollSmooth);
+        body.localPosition = new Vector3(0f, pose.bob + 0.12f * slideBlend, 0.85f * slideBlend + agentShift);
         body.localScale = new Vector3(BaseScale * stretchXZ, BaseScale * pose.stretch, BaseScale * stretchXZ);
 
         torso.localRotation = Quaternion.Euler(pose.lean, twist, 0f);
