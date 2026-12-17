@@ -3,13 +3,14 @@ using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Keeps a single shrine in the BRT scene: the one standing on the underpass portal at the end of the street
-/// (built by ShrineComplex), which the runner reaches and drives into the tunnel under. The flat shrine and pigeons
-/// painted on the sky dome and the small roadside shrine landmark are switched off. Visual only.
+/// (built by ShrineComplex), which the runner reaches and drives into the tunnel under. The small roadside shrine
+/// landmark is always removed. When the photo backdrop is ready (MashhadShrineBackdrop) the flat shrine and the
+/// pigeons painted on the sky dome are switched off as well; without the photo they stay as they were. Visual only.
 /// </summary>
 public sealed class MashhadShrineDetail : MonoBehaviour
 {
     private const string Landmark = "MR_Distant_Shrine_Skyline_Landmark";
-    private static readonly string[] SkyParts = { "Sky_Shrine_Detail", "Sky_Shrine", "Sky_Shrine_Vista", "Sky_Shrine_Extra" };
+    private static readonly string[] SkyParts = { "Sky_Shrine_Detail", "Sky_Shrine" };
 
     private float nextScan;
 
@@ -33,6 +34,7 @@ public sealed class MashhadShrineDetail : MonoBehaviour
             if (roots[i].name == Landmark) Destroy(roots[i]);
         }
 
+        if (!MashhadShrineBackdrop.Ready) return;
         GameObject host = GameObject.Find("MR_Sky_Environment");
         if (host == null) return;
         Transform skyRoot = host.transform.Find("MR_Sky_Root");
