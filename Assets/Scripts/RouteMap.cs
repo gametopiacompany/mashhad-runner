@@ -41,8 +41,8 @@ public struct Atmosphere
 /// Every zone keeps the same road width, lane count and run speed, so passing from one zone to the next
 /// never changes the controls: only scenery, light and fog change.
 /// The Imam Reza shrine stands above the portal where the BRT section ends and the underpass begins.
-/// The cycle is 6 + 3 + 3 + 6 chunks, so every zone boundary is a multiple of 480 m and lines up with both the
-/// 160 m environment chunks and the 96 m street segments of the corridor builder.
+/// The cycle is 6 + 3 + 6 + 6 chunks (3360 m), so every zone boundary is a multiple of 160 m and of the 96 m street
+/// segments of the corridor builder (3360 m is 35 segments, the BRT section is 10).
 /// </summary>
 public static class RouteMap
 {
@@ -54,6 +54,9 @@ public static class RouteMap
     /// <summary>The contract lists three environments, the GDD draft four. Set to false to drop the metro zone.</summary>
     public static readonly bool IncludeMetro = true;
 
+    /// <summary>Number of 160 m chunks of the metro zone (longer than the underpass so the station feels like a place).</summary>
+    private const int MetroChunks = 6;
+
     private static readonly RouteZone[] Cycle = BuildCycle();
 
     private static RouteZone[] BuildCycle()
@@ -63,7 +66,7 @@ public static class RouteMap
         for (int i = 0; i < 3; i++) list.Add(RouteZone.Underpass);
         if (IncludeMetro)
         {
-            for (int i = 0; i < 3; i++) list.Add(RouteZone.Metro);
+            for (int i = 0; i < MetroChunks; i++) list.Add(RouteZone.Metro);
         }
         for (int i = 0; i < 6; i++) list.Add(RouteZone.RingRoad);
         return list.ToArray();
@@ -170,12 +173,12 @@ public static class RouteMap
             case RouteZone.Metro:
                 return new Atmosphere
                 {
-                    fog = new Color(0.12f, 0.17f, 0.18f),
-                    ambientSky = new Color(0.46f, 0.50f, 0.52f),
-                    ambientEquator = new Color(0.42f, 0.46f, 0.48f),
-                    ambientGround = new Color(0.20f, 0.22f, 0.22f),
-                    sunColor = new Color(0.95f, 1f, 1f),
-                    fogStart = 26f, fogEnd = 130f, sunIntensity = 0.3f
+                    fog = new Color(0.05f, 0.07f, 0.09f),
+                    ambientSky = new Color(0.34f, 0.38f, 0.42f),
+                    ambientEquator = new Color(0.30f, 0.34f, 0.38f),
+                    ambientGround = new Color(0.15f, 0.16f, 0.17f),
+                    sunColor = new Color(0.9f, 0.96f, 1f),
+                    fogStart = 34f, fogEnd = 150f, sunIntensity = 0.15f
                 };
             case RouteZone.RingRoad:
                 return new Atmosphere
