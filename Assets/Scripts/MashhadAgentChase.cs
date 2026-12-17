@@ -5,21 +5,26 @@ using System.Reflection;
 using UnityEngine;
 
 /// <summary>
-/// Pursuing agent without editing RunnerGame. This component owns the agent's distance behind the player:
-///  - Recover: after every hit (or at the start) the agent runs back into view (to 4.4 m).
-///  - Chase: it then closes in slowly to the catch distance. While further than 3.75 m it looks ahead and steps around
-///    obstacles; closer than that it has tunnel vision. If the player dodges (lane change, jump or slide) and an
-///    obstacle is in the agent's way, it crashes into it.
-///  - Stunned: it lies on the road for 2.5 s while the player runs on.
-///  - Away: it gets up and sprints back until it is in view again, then the next chase loop starts.
+/// Pursuing agent without editing RunnerGame. This component owns the agent's distance behind the player and runs a
+/// repeating chase loop:
+///  - Recover:  after a hit, a restart or the intro the agent runs back into view (8 m to 6.5 m).
+///  - Approach: it closes in slowly (6.5 m to 3.7 m, about 6 s). It is visible and steps around obstacles.
+///  - Danger:   the last stretch before the catch lasts about 3 s (3.7 m to 3.2 m). The agent has tunnel vision. If
+///              the player dodges (lane change, jump or slide) and an obstacle is in the agent's lane, it crashes.
+///              If the player does not dodge, the game's own catch logic costs a life and the loop restarts.
+///  - Stunned:  after a crash the agent lies on the road for 2 s while the player runs on.
+///  - Away:     it gets up and sprints back to 6.5 m (about 7 s), then the next loop starts.
 /// The agent reacts late (0.35 s) and moves sideways at a limited speed, so a sudden change of path fools it. It cannot
-/// catch the player from another lane. The visible body is shifted 1.5 m towards the player so it is seen from the
-/// close camera. Uses reflection on RunnerGame's private fields; if they are missing the original behaviour stays.
+/// catch the player from another lane. The visible body is drawn 2 m closer to the player so it is seen from the close
+/// camera. Uses reflection on RunnerGame's private fields; if they are missing the original behaviour stays.
 /// </summary>
 public sealed class MashhadAgentChase : MonoBehaviour
 {
     /// <summary>True while the agent lies on the road after a crash. Read by MashhadHeroCharacter for the fall pose.</summary>
     public static bool Stunned { get; private set; }
+
+    /// <summary>True during the final 3 s before the catch (the player's window to dodge).</summary>
+    public static bool DangerActive { get; private set; }
 
     /// <summary>How far the agent's visible body is moved towards the player. Read by MashhadHeroCharacter.</summary>
     public static float VisualOffset { get; private set; }
@@ -27,23 +32,25 @@ public sealed class MashhadAgentChase : MonoBehaviour
     private enum Mode
     {
         Recover,
-        Chase,
+        Approach,
+        Danger,
         Stunned,
         Away
     }
 
     private const float LaneWidth = 2.2f;
-    private const float VisibleGap = 4.4f;
-    private const float AwareGap = 3.75f;
+    private const float FarGap = 6.5f;
+    private const float DangerGap = 3.7f;
     private const float CatchGap = 3.1f;
     private const float HoldGap = 3.45f;
-    private const float CloseRate = 0.13f;
     private const float RecoverSpeed = 2.4f;
-    private const float AwaySpeed = 3.4f;
-    private const float StunSeconds = 2.5f;
-    private const float VisualShift = 1.5f;
+    private const float ApproachSpeed = 0.5f;
+    private const float DangerSpeed = 0.167f;
+    private const float AwaySpeed = 3.5f;
+    private const float StunSeconds = 2f;
+    private const float VisualShift = 2f;
     private const float ReactionDelay = 0.35f;
-    private const float AgentLateralSpeed = 5f;
+    private const float AgentLateralSpeed = 5.5f;
     private const float ScanInterval = 0.05f;
 
     private static readonly BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -80,6 +87,7 @@ public sealed class MashhadAgentChase : MonoBehaviour
     private void ResetState()
     {
         Stunned = false;
+        DangerActive = false;
         VisualOffset = 0f;
         gapInit = false;
         mode = Mode.Recover;
@@ -217,11 +225,13 @@ public sealed class MashhadAgentChase : MonoBehaviour
         if (!Acquire())
         {
             Stunned = false;
+            DangerActive = false;
             return;
         }
         if (GameOver())
         {
             Stunned = false;
+            DangerActive = false;
             return;
         }
 
@@ -232,7 +242,7 @@ public sealed class MashhadAgentChase : MonoBehaviour
             gap = fieldGap;
             mode = Mode.Recover;
         }
-        else if (mode == Mode.Chase && fieldGap > gap + 1.5f)
+        else if (mode != Mode.Stunned && fieldGap > gap + 1.5f)
         {
             mode = Mode.Recover;
             gap = fieldGap;
@@ -244,6 +254,8 @@ public sealed class MashhadAgentChase : MonoBehaviour
 
         if (mode == Mode.Stunned)
         {
+            Stunned = true;
+            DangerActive = false;
             VisualOffset = 0f;
             stunTimer -= dt;
             gap = player.position.z - stunZ;
@@ -258,22 +270,28 @@ public sealed class MashhadAgentChase : MonoBehaviour
             return;
         }
 
+        Stunned = false;
         VisualOffset = VisualShift;
         bool aligned = Mathf.Abs(agentX - player.position.x) < 1.35f;
-        if (mode == Mode.Recover)
+        switch (mode)
         {
-            gap = Mathf.Max(VisibleGap, gap - RecoverSpeed * dt);
-            if (gap <= VisibleGap + 0.001f) mode = Mode.Chase;
+            case Mode.Recover:
+                gap = Mathf.Max(FarGap, gap - RecoverSpeed * dt);
+                if (gap <= FarGap + 0.001f) mode = Mode.Approach;
+                break;
+            case Mode.Away:
+                gap = Mathf.Max(FarGap, gap - AwaySpeed * dt);
+                if (gap <= FarGap + 0.001f) mode = Mode.Approach;
+                break;
+            case Mode.Approach:
+                gap = Mathf.Max(DangerGap, gap - ApproachSpeed * dt);
+                if (gap <= DangerGap + 0.001f) mode = Mode.Danger;
+                break;
+            default:
+                gap = Mathf.Max(aligned ? CatchGap : HoldGap, gap - DangerSpeed * dt);
+                break;
         }
-        else if (mode == Mode.Away)
-        {
-            gap = Mathf.Max(VisibleGap, gap - AwaySpeed * dt);
-            if (gap <= VisibleGap + 0.001f) mode = Mode.Chase;
-        }
-        else
-        {
-            gap = Mathf.Max(aligned ? CatchGap : HoldGap, gap - CloseRate * dt);
-        }
+        DangerActive = mode == Mode.Danger;
 
         if (now >= nextScan)
         {
@@ -283,17 +301,17 @@ public sealed class MashhadAgentChase : MonoBehaviour
 
         float agentZ = player.position.z - gap;
         int lane = Mathf.Clamp(Mathf.RoundToInt(DelayedPlayerX(now - ReactionDelay) / LaneWidth), -1, 1);
-        if (gap > AwareGap) lane = AvoidBlocked(lane, agentZ);
+        if (mode != Mode.Danger) lane = AvoidBlocked(lane, agentZ);
         agentX = Mathf.MoveTowards(agentX, lane * LaneWidth, AgentLateralSpeed * dt);
 
-        if (!aligned && gap < HoldGap)
+        if (mode == Mode.Danger && !aligned && gap < HoldGap)
         {
             gap = HoldGap + 0.05f;
             agentZ = player.position.z - gap;
         }
         ApplyAgent(agentZ);
 
-        if (mode != Mode.Chase || gap > AwareGap) return;
+        if (mode != Mode.Danger) return;
         for (int i = 0; i < obstacles.Count; i++)
         {
             Vector3 o = obstacles[i];
@@ -301,6 +319,7 @@ public sealed class MashhadAgentChase : MonoBehaviour
             {
                 mode = Mode.Stunned;
                 Stunned = true;
+                DangerActive = false;
                 stunTimer = StunSeconds;
                 stunZ = o.z - 1.45f;
                 return;
