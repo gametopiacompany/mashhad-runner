@@ -4,19 +4,26 @@ using UnityEngine.Rendering;
 
 /// <summary>
 /// Uses a photo of the Imam Reza shrine avenue as the background at the end of the BRT street. The photo is read from
-/// Resources/MashhadSky/ShrineBackdrop (jpg or png) and hangs in the sky dome with softly faded edges. While the
-/// runner approaches the underpass portal the photo grows and its dome rises to match the size and place of the 3D
-/// shrine standing on the portal (ShrineComplex), then fades out between 150 m and 50 m before the portal, so the 3D
-/// shrine with its pigeons, rays and sparkles takes over and it feels like driving into the tunnel under the shrine.
-/// A flock of pigeons circles the dome of the photo. If the texture is missing nothing changes: the old sky shrine
-/// stays. Visual only.
+/// Resources (Resources/MashhadSky/ShrineBackdrop.jpg, or the original file name of the photo, as texture or sprite)
+/// and hangs in the sky dome with softly faded edges. While the runner approaches the underpass portal the photo grows
+/// and its dome rises to match the size and place of the 3D shrine standing on the portal (ShrineComplex), then fades
+/// out between 150 m and 50 m before the portal, so the 3D shrine with its pigeons, rays and sparkles takes over and it
+/// feels like driving into the tunnel under the shrine. A flock of pigeons circles the dome of the photo. If the texture
+/// is missing a hint is logged once and nothing else changes: the old sky shrine stays. Visual only.
 /// </summary>
 public sealed class MashhadShrineBackdrop : MonoBehaviour
 {
     /// <summary>True when the photo backdrop is built; MashhadShrineDetail then hides the old flat sky shrine.</summary>
     public static bool Ready { get; private set; }
 
-    private const string TexturePath = "MashhadSky/ShrineBackdrop";
+    private static readonly string[] TexturePaths =
+    {
+        "MashhadSky/ShrineBackdrop",
+        "ShrineBackdrop",
+        "MashhadSky/khybn-hy-mnthy-bh-Hrm-mm-rD-1-1",
+        "khybn-hy-mnthy-bh-Hrm-mm-rD-1-1"
+    };
+
     private const float Radius = 265f;
     private const float Width = 100f;
     private const float Height = 91f;
@@ -59,6 +66,18 @@ public sealed class MashhadShrineBackdrop : MonoBehaviour
         var host = new GameObject("MR_Shrine_Backdrop");
         DontDestroyOnLoad(host);
         host.AddComponent<MashhadShrineBackdrop>();
+    }
+
+    private static Texture2D LoadTexture()
+    {
+        for (int i = 0; i < TexturePaths.Length; i++)
+        {
+            Texture2D texture = Resources.Load<Texture2D>(TexturePaths[i]);
+            if (texture != null) return texture;
+            Sprite sprite = Resources.Load<Sprite>(TexturePaths[i]);
+            if (sprite != null && sprite.texture != null) return sprite.texture;
+        }
+        return null;
     }
 
     private void Update()
@@ -108,10 +127,12 @@ public sealed class MashhadShrineBackdrop : MonoBehaviour
             return;
         }
 
-        Texture2D texture = Resources.Load<Texture2D>(TexturePath);
+        Texture2D texture = LoadTexture();
         if (texture == null)
         {
             textureMissing = true;
+            Debug.LogWarning("MashhadShrineBackdrop: photo not found. Put it at Assets/Resources/MashhadSky/ShrineBackdrop.jpg " +
+                "(or Assets/Resources/ShrineBackdrop.jpg). Until then the old sky shrine stays.");
             return;
         }
         texture.wrapMode = TextureWrapMode.Clamp;
