@@ -7,8 +7,10 @@ using UnityEngine;
 /// <summary>
 /// Metro trains you can run on. Every metro chunk holds three 17-23 m train cars standing in the gameplay lanes with a
 /// 1.5 m roof. Jump onto a roof and the runner is lifted onto it (visual offset only; RunnerGame keeps its own physics);
-/// run along it, jump over gaps and pick up the coins lying on the roof. Hitting the side of a train costs a life like
-/// any obstacle, and the game's own ground obstacles inside a train's lane are removed. RunnerGame is not edited.
+/// run along it, jump over gaps and pick up the coins lying on the roof. The trains are solid: running into the front
+/// of one costs a life and holds the runner in front of it (change lane or jump onto the roof), changing lane into the
+/// side of one costs a life and cancels the lane change. The game's own ground obstacles inside a train's lane are
+/// removed. RunnerGame is not edited.
 /// </summary>
 [DefaultExecutionOrder(1200)]
 public sealed class MashhadMetroRoofs : MonoBehaviour
@@ -20,6 +22,7 @@ public sealed class MashhadMetroRoofs : MonoBehaviour
     private const float LaneWidth = 2.2f;
     private const float Ahead = 230f;
     private const float Behind = 40f;
+    private const float FrontMargin = 0.5f;
 
     private struct Seg
     {
@@ -49,6 +52,8 @@ public sealed class MashhadMetroRoofs : MonoBehaviour
     private static readonly FieldInfo InvulnerableField = typeof(RunnerGame).GetField("invulnerableTimer", Flags);
     private static readonly FieldInfo GameOverField = typeof(RunnerGame).GetField("gameOver", Flags);
     private static readonly FieldInfo WorldObjectsField = typeof(RunnerGame).GetField("worldObjects", Flags);
+    private static readonly FieldInfo DistanceField = typeof(RunnerGame).GetField("distance", Flags);
+    private static readonly FieldInfo LaneField = typeof(RunnerGame).GetField("lane", Flags);
     private static readonly MethodInfo HitMethod = typeof(RunnerGame).GetMethod("HitObstacle", Flags);
     private static FieldInfo itemGameObject;
     private static FieldInfo itemKind;
@@ -64,6 +69,8 @@ public sealed class MashhadMetroRoofs : MonoBehaviour
     private float nextFindBody;
     private bool onRoof;
     private int hitSeg = -1;
+    private int safeLane;
+    private float previousZ;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Install()
@@ -105,7 +112,7 @@ public sealed class MashhadMetroRoofs : MonoBehaviour
             for (int k = 0; k < 3; k++)
             {
                 Seg seg = SegAt(s, k);
-                if (pz >= seg.z0 && pz <= seg.z1 && Mathf.Abs(px - seg.lane * LaneWidth) < 1.1f)
+                if (pz >= seg.z0 - FrontMargin && pz <= seg.z1 && Mathf.Abs(px - seg.lane * LaneWidth) < 1.1f)
                 {
                     found = seg;
                     return true;
@@ -125,6 +132,7 @@ public sealed class MashhadMetroRoofs : MonoBehaviour
             ResetRoute(0f);
             onRoof = false;
             hitSeg = -1;
+            safeLane = 0;
         }
         if (game == null) return false;
         if (player == null)
@@ -133,6 +141,7 @@ public sealed class MashhadMetroRoofs : MonoBehaviour
             if (go == null) return false;
             player = go.transform;
             ResetRoute(player.position.z);
+            previousZ = player.position.z;
         }
         return true;
     }
@@ -262,6 +271,26 @@ public sealed class MashhadMetroRoofs : MonoBehaviour
         }
     }
 
+    /// <summary>Keeps the runner out of a train body: holds it in front of the nose, or cancels a lane change into the side.</summary>
+    private void BlockTrain(Seg seg, float pz, float px, float py)
+    {
+        bool fromFront = previousZ < seg.z0 - 0.2f;
+        if (fromFront)
+        {
+            float stop = seg.z0 - FrontMargin;
+            if (DistanceField != null)
+            {
+                float distance = (float)DistanceField.GetValue(game);
+                if (distance > stop) DistanceField.SetValue(game, stop);
+            }
+            if (pz > stop) player.position = new Vector3(px, py, stop);
+        }
+        else if (LaneField != null)
+        {
+            LaneField.SetValue(game, safeLane);
+        }
+    }
+
     private void LateUpdate()
     {
         if (!Acquire())
@@ -280,7 +309,11 @@ public sealed class MashhadMetroRoofs : MonoBehaviour
         float pz = player.position.z;
         float px = player.position.x;
         float py = player.position.y;
-        if (pz < lastZ - 150f) ResetRoute(pz);
+        if (pz < lastZ - 150f)
+        {
+            ResetRoute(pz);
+            previousZ = pz;
+        }
         lastZ = pz;
 
         BuildChunks(pz);
@@ -303,18 +336,24 @@ public sealed class MashhadMetroRoofs : MonoBehaviour
                 onRoof = true;
                 target = RoofHeight;
             }
-            else if (hitSeg != seg.id)
+            else
             {
-                hitSeg = seg.id;
-                float invulnerable = InvulnerableField != null ? (float)InvulnerableField.GetValue(game) : 0f;
-                bool over = GameOverField != null && (bool)GameOverField.GetValue(game);
-                if (HitMethod != null && invulnerable <= 0f && !over) HitMethod.Invoke(game, null);
+                if (hitSeg != seg.id)
+                {
+                    hitSeg = seg.id;
+                    float invulnerable = InvulnerableField != null ? (float)InvulnerableField.GetValue(game) : 0f;
+                    bool over = GameOverField != null && (bool)GameOverField.GetValue(game);
+                    if (HitMethod != null && invulnerable <= 0f && !over) HitMethod.Invoke(game, null);
+                }
+                BlockTrain(seg, pz, px, py);
             }
         }
         else
         {
             onRoof = false;
+            if (LaneField != null) safeLane = (int)LaneField.GetValue(game);
         }
+        previousZ = player.position.z;
 
         Offset = Mathf.MoveTowards(Offset, target, (target > Offset ? 12f : 9f) * dt);
 

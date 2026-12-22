@@ -171,14 +171,16 @@ public static class RouteMap
                     fogStart = 30f, fogEnd = 150f, sunIntensity = 0.2f
                 };
             case RouteZone.Metro:
+                // A lit station hall: bright cool-white ambient, a light fog so the far end stays readable, and a
+                // neutral fill from the sun light. MashhadMetroLights adds warm point lights along the ceiling.
                 return new Atmosphere
                 {
-                    fog = new Color(0.05f, 0.07f, 0.09f),
-                    ambientSky = new Color(0.34f, 0.38f, 0.42f),
-                    ambientEquator = new Color(0.30f, 0.34f, 0.38f),
-                    ambientGround = new Color(0.15f, 0.16f, 0.17f),
-                    sunColor = new Color(0.9f, 0.96f, 1f),
-                    fogStart = 34f, fogEnd = 150f, sunIntensity = 0.15f
+                    fog = new Color(0.27f, 0.31f, 0.37f),
+                    ambientSky = new Color(0.64f, 0.68f, 0.74f),
+                    ambientEquator = new Color(0.58f, 0.61f, 0.64f),
+                    ambientGround = new Color(0.36f, 0.37f, 0.40f),
+                    sunColor = new Color(1f, 0.97f, 0.92f),
+                    fogStart = 50f, fogEnd = 210f, sunIntensity = 0.45f
                 };
             case RouteZone.RingRoad:
                 return new Atmosphere
